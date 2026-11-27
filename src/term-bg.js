@@ -846,5 +846,45 @@
     }
   }
 
-  window.TermBg = { set, refreshColors: readColors, isOn: () => !!scene, scenes: Object.keys(SCENES) };
+  // ---- anteprima: disegna una scena su un canvas qualsiasi, indipendente da set() ----
+  let pv = null; // { canvas, name, raf, last }
+  function previewFrame(now) {
+    if (!pv) return;
+    pv.raf = requestAnimationFrame(previewFrame);
+    if (now - pv.last < 1000 / FPS) return;
+    pv.last = now;
+    const c = pv.canvas;
+    if (!c.isConnected) return stopPreview();
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    }
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    SCENES[pv.name](ctx, w, h, now / 1000, c);
+  }
+  function preview(canvas, name) {
+    if (!canvas || !SCENES[name]) return stopPreview();
+    readColors();
+    if (pv && pv.canvas === canvas) {
+      // cambio scena: si riparte da un canvas pulito (alcune scene lasciano scie)
+      if (pv.name !== name) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      pv.name = name;
+      return;
+    }
+    stopPreview();
+    pv = { canvas, name, raf: requestAnimationFrame(previewFrame), last: 0 };
+  }
+  function stopPreview() {
+    if (!pv) return;
+    cancelAnimationFrame(pv.raf);
+    pv = null;
+  }
+
+  window.TermBg = {
+    set, refreshColors: readColors, isOn: () => !!scene, scenes: Object.keys(SCENES),
+    preview, stopPreview,
+  };
 })();

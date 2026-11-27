@@ -418,7 +418,11 @@ async function connectFromForm() {
 // ============================================================================
 
 function showView(name) {
-  if (name !== 'settings') stopRecording();
+  if (name !== 'settings') {
+    stopRecording();
+    const tbPicker = $('#termbg-picker');
+    if (tbPicker && tbPicker._close) tbPicker._close(); // chiude tendina + anteprima
+  }
   $('#config-view').classList.toggle('active', name === 'config');
   $('#settings-view').classList.toggle('active', name === 'settings');
   $('#terminal-view').classList.toggle('active', name === 'terminal');
@@ -466,7 +470,11 @@ function syncThemePicker() {
     grid.id = 'theme-picker';
     grid.setAttribute('role', 'radiogroup');
     select.classList.add('theme-select-native');
-    select.insertAdjacentElement('afterend', grid);
+    // il contenitore ospita anche l'anteprima degli sfondi animati (vedi showTermBgPreview)
+    const wrap = el('div', 'theme-picker-wrap');
+    wrap.id = 'theme-picker-wrap';
+    select.insertAdjacentElement('afterend', wrap);
+    wrap.appendChild(grid);
     grid.addEventListener('click', (e) => {
       const card = e.target.closest('.theme-card');
       if (!card || card.dataset.value === select.value) return;
@@ -505,6 +513,160 @@ function applyTermBg(enabled, sceneName) {
   if (sceneName) localStorage.setItem('termBgScene', sceneName);
   window.TermBg.set(enabled ? (sceneName || localStorage.getItem('termBgScene') || 'starfield') : null);
   refreshTerminalThemes();
+}
+
+// ---------- Anteprima dello sfondo animato ----------
+// Passando sopra una voce della tendina, il riquadro dei temi lascia il posto a
+// un finto terminale (comandi fissi) con la scena animata dietro, resa come nel
+// terminale vero (canvas semi-trasparente sopra --bg).
+const TERMBG_PREVIEW_LINES = [
+  [['p', 'deploy@prod-01'], ['m', ':'], ['a', '~'], ['m', '$ '], ['t', 'uptime']],
+  [['t', ' 10:14:02 up 42 days,  3:17,  1 user,  load average: 0.12, 0.08, 0.05']],
+  [['p', 'deploy@prod-01'], ['m', ':'], ['a', '~'], ['m', '$ '], ['t', 'ls -la']],
+  [['m', 'drwxr-xr-x  5 deploy staff  160 Nov 27 10:12 '], ['a', '.']],
+  [['m', '-rw-r--r--  1 deploy staff  220 Nov 20 09:01 '], ['t', '.bashrc']],
+  [['m', 'drwxr-xr-x  4 deploy staff  128 Nov 26 18:44 '], ['a', 'app']],
+  [['m', '-rwxr-xr-x  1 deploy staff 1.2K Nov 25 14:03 '], ['p', 'deploy.sh']],
+  [['m', '-rw-r--r--  1 deploy staff  512 Nov 24 08:30 '], ['t', 'docker-compose.yml']],
+  [['p', 'deploy@prod-01'], ['m', ':'], ['a', '~'], ['m', '$ '], ['t', 'git -C app pull']],
+  [['t', 'Updating 3f2a1c9..8b7d4e0']],
+  [['t', 'Fast-forward']],
+  [['t', ' src/server.js | 12 '], ['g', '++++++++'], ['r', '----']],
+  [['t', ' 1 file changed, 8 insertions(+), 4 deletions(-)']],
+  [['p', 'deploy@prod-01'], ['m', ':'], ['a', '~'], ['m', '$ '], ['c', '']],
+];
+
+function showTermBgPreview(sceneName) {
+  const wrap = $('#theme-picker-wrap');
+  if (!wrap || !window.TermBg) return;
+  let box = $('#termbg-preview');
+  if (!box) {
+    box = el('div', 'termbg-preview');
+    box.id = 'termbg-preview';
+    box.setAttribute('aria-hidden', 'true');
+    const canvas = el('canvas', 'termbg-preview-canvas');
+    const bar = el('div', 'termbg-preview-bar');
+    bar.innerHTML = '<i></i><i></i><i></i><span></span>';
+    const body = el('pre', 'termbg-preview-body');
+    TERMBG_PREVIEW_LINES.forEach((line) => {
+      const row = el('div');
+      line.forEach(([cls, txt]) => {
+        const s = el('span', 'tp-' + cls);
+        s.textContent = txt;
+        row.appendChild(s);
+      });
+      body.appendChild(row);
+    });
+    box.append(canvas, bar, body);
+    wrap.appendChild(box);
+  }
+  const opt = $(`#termbg-select option[value="${sceneName}"]`);
+  box.querySelector('.termbg-preview-bar span').textContent = opt ? opt.textContent : sceneName;
+  wrap.classList.add('previewing');
+  window.TermBg.preview(box.querySelector('canvas'), sceneName);
+}
+
+function hideTermBgPreview() {
+  const wrap = $('#theme-picker-wrap');
+  if (wrap) wrap.classList.remove('previewing');
+  if (window.TermBg) window.TermBg.stopPreview();
+}
+
+// ---------- Tendina personalizzata per la scena dello sfondo animato ----------
+// La <select> nativa non segnala l'hover sulle voci (su macOS è un menu di
+// sistema), quindi la si nasconde e si disegna una tendina sopra di essa:
+// la <select> resta la fonte di verità (valore, disabled, evento change).
+function syncTermBgPicker() {
+  const select = $('#termbg-select');
+  if (!select) return;
+  let picker = $('#termbg-picker');
+  if (!picker) {
+    select.classList.add('cselect-native');
+    picker = el('div', 'cselect');
+    picker.id = 'termbg-picker';
+    picker.innerHTML = '<button type="button" class="cselect-btn" aria-haspopup="listbox" aria-expanded="false">'
+      + '<span class="cselect-label"></span><i class="fa-solid fa-chevron-down"></i></button>'
+      + '<div class="cselect-list" role="listbox"></div>';
+    select.insertAdjacentElement('afterend', picker);
+    const btn = picker.querySelector('.cselect-btn');
+    const list = picker.querySelector('.cselect-list');
+
+    const items = () => [...list.querySelectorAll('.cselect-item')];
+    const highlight = (item) => {
+      items().forEach((i) => i.classList.toggle('active', i === item));
+      if (item) { item.scrollIntoView({ block: 'nearest' }); showTermBgPreview(item.dataset.value); }
+    };
+    const onOutside = (e) => { if (!picker.contains(e.target)) close(); };
+    const open = () => {
+      if (select.disabled || picker.classList.contains('open')) return;
+      picker.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      highlight(list.querySelector('.cselect-item.selected'));
+      document.addEventListener('mousedown', onOutside, true);
+    };
+    const close = () => {
+      if (!picker.classList.contains('open')) return;
+      picker.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      items().forEach((i) => i.classList.remove('active'));
+      document.removeEventListener('mousedown', onOutside, true);
+      hideTermBgPreview();
+    };
+    const choose = (value) => {
+      close();
+      if (value === select.value) return;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      syncTermBgPicker();
+    };
+    picker._close = close;
+
+    btn.addEventListener('click', () => (picker.classList.contains('open') ? close() : open()));
+    list.addEventListener('mouseover', (e) => {
+      const item = e.target.closest('.cselect-item');
+      if (item && !item.classList.contains('active')) highlight(item);
+    });
+    list.addEventListener('click', (e) => {
+      const item = e.target.closest('.cselect-item');
+      if (item) choose(item.dataset.value);
+    });
+    picker.addEventListener('keydown', (e) => {
+      if (!picker.classList.contains('open')) {
+        if (['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); open(); }
+        return;
+      }
+      const all = items();
+      const cur = all.findIndex((i) => i.classList.contains('active'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = Math.min(all.length - 1, Math.max(0, cur + (e.key === 'ArrowDown' ? 1 : -1)));
+        highlight(all[next]);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (all[cur]) choose(all[cur].dataset.value);
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        if (e.key === 'Escape') e.preventDefault();
+        close();
+      }
+    });
+  }
+  if (select.disabled && picker._close) picker._close();
+  picker.classList.toggle('disabled', select.disabled);
+  picker.querySelector('.cselect-btn').disabled = select.disabled;
+  const selected = select.options[select.selectedIndex];
+  picker.querySelector('.cselect-label').textContent = selected ? selected.textContent : '';
+  const list = picker.querySelector('.cselect-list');
+  list.innerHTML = '';
+  [...select.options].forEach((opt) => {
+    const on = opt.value === select.value;
+    const item = el('div', 'cselect-item' + (on ? ' selected' : ''));
+    item.dataset.value = opt.value;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(on));
+    item.innerHTML = '<span></span><i class="fa-solid fa-check"></i>';
+    item.querySelector('span').textContent = opt.textContent;
+    list.appendChild(item);
+  });
 }
 
 // Costruisce il theme di xterm.js leggendo le variabili CSS del tema attivo,
@@ -7651,6 +7813,7 @@ function applyUITexts() {
     termBgSelect.querySelectorAll('option').forEach((opt) => {
       opt.textContent = i18n.t('settings_termbg_' + opt.value);
     });
+    if ($('#termbg-picker')) syncTermBgPicker();
   }
 
   // Update language options
@@ -8152,9 +8315,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   tbSelect.value = localStorage.getItem('termBgScene') || 'starfield';
   tbSelect.disabled = !tbToggle.checked;
   applyTermBg(tbToggle.checked, tbSelect.value);
+  syncTermBgPicker();
   tbToggle.addEventListener('change', () => {
     tbSelect.disabled = !tbToggle.checked;
     applyTermBg(tbToggle.checked, tbSelect.value);
+    syncTermBgPicker();
   });
   tbSelect.addEventListener('change', () => applyTermBg(tbToggle.checked, tbSelect.value));
 
