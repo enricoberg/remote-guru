@@ -1045,6 +1045,50 @@ const TAB_ACTIONS = [
   { id: 'claude',    iconHtml: CLAUDE_ICON_SVG,      labelKey: 'claude_button_title',            run: (tab) => showClaude(tab) },
 ];
 
+// ---------- Navigazione fra i pannelli (frecce nell'intestazione) ----------
+// Ordine dei pannelli scorsi dalle frecce ‹ ›: id del pannello → azione che lo apre.
+// Il giro è circolare (dall'ultimo si torna al primo).
+const PANEL_NAV_ORDER = [
+  ['files', 'files'], ['docker', 'docker'], ['images', 'images'], ['databases', 'databases'],
+  ['screens', 'screens'], ['crontab', 'cron'], ['monitor', 'monitor'], ['claude', 'claude'],
+];
+
+/** Id del pannello mostrato da un overlay (null per editor, attività db…). */
+function panelIdOf(overlay) {
+  if (overlay.classList.contains('ll-files')) return 'files';
+  if (overlay.classList.contains('mon-overlay')) return 'monitor';
+  if (overlay.classList.contains('pg-act')) return null; // sotto-vista dei database
+  const id = overlay.dataset.panel;
+  return PANEL_NAV_ORDER.some(([p]) => p === id) ? id : null;
+}
+
+function goToPanel(tab, from, step) {
+  const i = PANEL_NAV_ORDER.findIndex(([p]) => p === from);
+  if (i < 0) return;
+  const n = PANEL_NAV_ORDER.length;
+  const actionId = PANEL_NAV_ORDER[(i + step + n) % n][1];
+  const action = TAB_ACTIONS.find((a) => a.id === actionId);
+  if (action) action.run(tab);
+}
+
+/** Aggiunge le frecce ‹ › a sinistra del titolo del pannello (idempotente). */
+function addPanelNav(tab, overlay) {
+  const id = panelIdOf(overlay);
+  const head = overlay.querySelector(':scope > .ll-head');
+  if (!id || !head || head.querySelector(':scope > .pnav')) return;
+  const nav = el('span', 'pnav');
+  [[-1, 'left', 'panel_prev'], [1, 'right', 'panel_next']].forEach(([step, dir, key]) => {
+    const b = el('button', 'pnav-btn');
+    b.type = 'button';
+    b.innerHTML = `<i class="fa-solid fa-chevron-${dir}"></i>`;
+    b.title = i18n.t(key);
+    b.addEventListener('click', (e) => { e.stopPropagation(); goToPanel(tab, id, step); });
+    nav.appendChild(b);
+  });
+  head.insertBefore(nav, head.firstChild);
+  overlay.classList.add('has-pnav');
+}
+
 function buildPane(tab) {
   const pane = el('div', 'pane');
   pane.dataset.id = tab.id;
@@ -1162,12 +1206,17 @@ function buildPane(tab) {
   };
   const ovResize = new ResizeObserver(syncOverlayHeight);
   let observedOv = null;
+  // frecce precedente/successivo nell'intestazione: l'intestazione può essere
+  // ridisegnata dopo l'inserimento del pannello (es. Claude), quindi si osservano
+  // anche i figli diretti dell'overlay
+  const headWatch = new MutationObserver(() => { if (observedOv) addPanelNav(tab, observedOv); });
   new MutationObserver(() => {
     const ov = host.querySelector(':scope > .ll-overlay');
     host.classList.toggle('has-ov', !!ov);
     if (ov !== observedOv) {
       if (observedOv) ovResize.unobserve(observedOv);
-      if (ov) ovResize.observe(ov);
+      headWatch.disconnect();
+      if (ov) { ovResize.observe(ov); headWatch.observe(ov, { childList: true }); addPanelNav(tab, ov); }
       observedOv = ov;
     }
     syncOverlayHeight();
@@ -1820,6 +1869,7 @@ function openPendingOverlay(tab, message, opts = {}) {
   if (old) old.remove();
 
   const overlay = el('div', 'll-overlay ov-pending ' + cls);
+  if (panel) overlay.dataset.panel = panel; // frecce ‹ › già attive durante il caricamento
   const grip = el('div', 'll-resize');
   overlay.appendChild(grip);
   setupOverlayResize(grip, overlay, tab);

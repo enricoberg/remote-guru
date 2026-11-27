@@ -3982,5 +3982,21 @@
     "fr": "Méduses abyssales",
     "de": "Tiefsee-Quallen",
     "pt": "Águas-vivas abissais"
+  },
+  "panel_prev": {
+    "it": "Pannello precedente",
+    "en": "Previous panel",
+    "es": "Panel anterior",
+    "fr": "Panneau précédent",
+    "de": "Vorheriges Panel",
+    "pt": "Painel anterior"
+  },
+  "panel_next": {
+    "it": "Pannello successivo",
+    "en": "Next panel",
+    "es": "Panel siguiente",
+    "fr": "Panneau suivant",
+    "de": "Nächstes Panel",
+    "pt": "Próximo painel"
   }
 }

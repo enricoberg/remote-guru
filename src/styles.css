@@ -1782,6 +1782,23 @@ body {
 .ll-overlay .ll-head button { border-radius: var(--r-xs); transition: color .2s, background-color .2s; }
 .ll-overlay .ll-head button:hover { background: var(--glass-thin); }
 
+/* frecce ‹ › per passare al pannello precedente/successivo (addPanelNav).
+   --pnav-w = larghezza occupata dalle frecce: la barra di ricerca rientra
+   della stessa misura per restare allineata al titolo. */
+.ll-overlay { --pnav-w: 52px; }
+.ll-head > .pnav {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  width: var(--pnav-w); padding-right: 8px; box-sizing: border-box;
+}
+.ll-head > .pnav + * { margin-right: auto; min-width: 0; }
+.ll-overlay.has-pnav > .ll-head { align-items: center; }
+.ll-overlay .ll-head .pnav-btn {
+  width: 21px; height: 21px; padding: 0; font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ll-overlay .ll-head .pnav-btn:hover { color: var(--accent); background: var(--glass-thin); }
+.ll-overlay.has-pnav .ll-search { padding-left: var(--pnav-w); }
+
 .ll-entry { border-radius: var(--r-xs); padding: 3px 6px; transition: background-color .15s; }
 .ll-entry:hover { background: var(--glass-hover); }
 .ll-entry.selected, .ll-entry.selected:hover {
