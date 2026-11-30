@@ -8,7 +8,10 @@
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "start:lite": "electron . --lite",
+    "dist:mac-lite": "electron-builder --mac --config electron-builder.lite.js",
+    "dist:win-lite": "electron-builder --win --config electron-builder.lite.js"
   },
   "build": {
     "appId": "it.promedital.remote-guru",

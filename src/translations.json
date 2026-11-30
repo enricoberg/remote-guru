@@ -3998,5 +3998,29 @@
     "fr": "Panneau suivant",
     "de": "Nächstes Panel",
     "pt": "Próximo painel"
+  },
+  "lite_term_blocked_command": {
+    "it": "Comando non disponibile nella versione Lite: {cmd}",
+    "en": "Command not available in the Lite version: {cmd}",
+    "es": "Comando no disponible en la versión Lite: {cmd}",
+    "fr": "Commande non disponible dans la version Lite : {cmd}",
+    "de": "Befehl in der Lite-Version nicht verfügbar: {cmd}",
+    "pt": "Comando não disponível na versão Lite: {cmd}"
+  },
+  "lite_term_blocked_args": {
+    "it": "Opzione o sottocomando non consentito nella versione Lite: {cmd}",
+    "en": "Option or subcommand not allowed in the Lite version: {cmd}",
+    "es": "Opción o subcomando no permitido en la versión Lite: {cmd}",
+    "fr": "Option ou sous-commande non autorisée dans la version Lite : {cmd}",
+    "de": "Option oder Unterbefehl in der Lite-Version nicht erlaubt: {cmd}",
+    "pt": "Opção ou subcomando não permitido na versão Lite: {cmd}"
+  },
+  "lite_term_blocked_syntax": {
+    "it": "Nella versione Lite non sono consentiti ; & | $ ` ( ) < > \\ ! { } né apici non chiusi",
+    "en": "The Lite version does not allow ; & | $ ` ( ) < > \\ ! { } or unclosed quotes",
+    "es": "La versión Lite no permite ; & | $ ` ( ) < > \\ ! { } ni comillas sin cerrar",
+    "fr": "La version Lite n'autorise pas ; & | $ ` ( ) < > \\ ! { } ni les guillemets non fermés",
+    "de": "Die Lite-Version erlaubt keine ; & | $ ` ( ) < > \\ ! { } oder offene Anführungszeichen",
+    "pt": "A versão Lite não permite ; & | $ ` ( ) < > \\ ! { } nem aspas não fechadas"
   }
 }

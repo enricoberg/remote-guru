@@ -5,7 +5,18 @@ const fs = require('fs');
 const path = require('path');
 const ssh = require('./ssh');
 const transfers = require('./transfers');
-const claude = require('./claude');
+const createEdition = require('./edition');
+
+// Edizione dell'app (full / lite): vedi src/edition.js. Nella build lite il
+// package.json pacchettizzato contiene "edition": "lite" (electron-builder.lite.js);
+// in sviluppo si avvia con il flag --lite (npm run start:lite).
+const EDITION = createEdition(
+  process.argv.includes('--lite') ? 'lite' : require('../package.json').edition
+);
+const APP_TITLE = EDITION.isLite ? 'Remote Guru Lite' : 'Remote Guru';
+
+// l'assistente Claude non è incluso nella build lite (né il suo SDK)
+const claude = EDITION.has('panel.claude') ? require('./claude') : null;
 
 // In sviluppo si usa il servers.json del repo; nell'app pacchettizzata
 // app.getAppPath() punta dentro app.asar (sola lettura), quindi si salva
@@ -16,13 +27,15 @@ const SERVERS_FILE = app.isPackaged
 
 let mainWindow = null;
 
+const LITE_DISABLED_MSG = 'Funzione non disponibile nella versione Lite';
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 800,
     minHeight: 500,
-    title: 'Remote Guru',
+    title: APP_TITLE,
     icon: path.join(__dirname, '..', 'icon.png'),
     backgroundColor: '#1e1e2e',
     webPreferences: {
@@ -87,13 +100,15 @@ app.whenReady().then(() => {
     tmpRoot: path.join(app.getPath('temp'), 'remote-guru'),
   });
   // assistente Claude: login, sessioni e cronologia restano nella cartella dati utente
-  claude.init({
-    ssh,
-    emit: send,
-    userDataDir: app.getPath('userData'),
-    appPath: app.getAppPath(),
-    version: app.getVersion(),
-  });
+  if (claude) {
+    claude.init({
+      ssh,
+      emit: send,
+      userDataDir: app.getPath('userData'),
+      appPath: app.getAppPath(),
+      version: app.getVersion(),
+    });
+  }
   buildAppMenu();
   createWindow();
   app.on('activate', () => {
@@ -101,7 +116,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => claude.shutdown());
+app.on('before-quit', () => { if (claude) claude.shutdown(); });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
@@ -341,9 +356,10 @@ ipcMain.handle('sys:stats', (_e, id) => ssh.sysStats(id));
 
 ipcMain.handle('docker:ps', (_e, id) => ssh.dockerPs(id));
 
-ipcMain.handle('docker:action', (_e, { id, action, container }) =>
-  ssh.dockerAction(id, action, container)
-);
+ipcMain.handle('docker:action', (_e, { id, action, container }) => {
+  if (!EDITION.has('docker.' + action)) throw new Error(LITE_DISABLED_MSG);
+  return ssh.dockerAction(id, action, container);
+});
 
 ipcMain.handle('docker:manualPull', (_e, { id, opId, image, targetImage }) =>
   ssh.manualPull(id, image, targetImage, (p) => send('docker:pullProgress', { opId, ...p }))
@@ -434,6 +450,18 @@ ipcMain.handle('claude:saveChat', (_e, { serverKey, chat }) => claude.saveChat(s
 ipcMain.handle('claude:deleteChat', (_e, { serverKey, chatId }) => claude.deleteChat(serverKey, chatId));
 
 ipcMain.handle('shell:openExternal', (_e, url) => shell.openExternal(url));
+
+// --- Edizione ---------------------------------------------------------------
+
+// letto in modo sincrono dal preload, prima che parta il renderer
+ipcMain.on('app:edition', (e) => { e.returnValue = EDITION.edition; });
+
+// Funzioni disattivate nell'edizione corrente (src/edition.js): oltre a essere
+// nascoste nell'interfaccia, i loro canali IPC vengono rifiutati anche qui.
+for (const channel of EDITION.blockedIpc()) {
+  ipcMain.removeHandler(channel);
+  ipcMain.handle(channel, () => { throw new Error(LITE_DISABLED_MSG); });
+}
 
 function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {

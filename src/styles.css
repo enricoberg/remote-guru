@@ -220,6 +220,16 @@ body.net-warn { --net-offset: 32px; }
 .config-wrap { width: 100%; max-width: 1000px; padding: 32px; }
 .config-header h1 { margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
 .config-header h1 .app-logo { height: 1.2em; width: auto; vertical-align: middle; border-radius: 6px; }
+/* edizione lite: badge sovrapposto all'angolo in basso a destra del logo */
+.config-header h1 .app-logo-wrap { position: relative; display: inline-flex; line-height: 0; }
+.config-header h1 .edition-badge {
+  position: absolute; right: -10px; bottom: -6px;
+  font-size: 9px; font-weight: 700; line-height: 1; letter-spacing: .06em; text-transform: uppercase;
+  padding: 3px 5px; border-radius: 999px;
+  background: #fff; color: #1e1e2e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
 .config-header p { color: var(--muted); margin: 0 0 24px; }
 
 .config-body { display: flex; gap: 24px; align-items: flex-start; }

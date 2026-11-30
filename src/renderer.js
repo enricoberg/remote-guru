@@ -4,6 +4,11 @@ const { Terminal } = window;
 const FitAddon = window.FitAddon.FitAddon;
 const SearchAddon = window.SearchAddon.SearchAddon;
 
+// Edizione dell'app (full / lite): cosa è disponibile è deciso in src/edition.js
+const EDITION = window.createEdition(window.api.edition);
+/** True se la funzione `key` (vedi src/edition.js) è disponibile in questa edizione. */
+const feature = (key) => EDITION.has(key);
+
 // ----------------------------------------------------------------------------
 // Stato globale
 // ----------------------------------------------------------------------------
@@ -778,8 +783,11 @@ async function openConnection(server) {
   buildPane(tab);
   buildTabButton(tab);
 
-  // input utente -> shell remota
-  term.onData((d) => window.api.write(id, d));
+  // input utente -> shell remota (nella lite passa dal filtro dei comandi)
+  term.onData((d) => {
+    if (EDITION.terminalCommands) guardedTermInput(tab, d);
+    else window.api.write(id, d);
+  });
   term.onResize(({ cols, rows }) => window.api.resize(id, cols, rows));
 
   activeTabId = id;
@@ -824,12 +832,115 @@ function buildTabButton(tab) {
   $('#tabs').appendChild(t);
 }
 
+// ---------------------------------------------------------------------------
+// TERMINALE CON COMANDI LIMITATI (edizione lite, vedi src/edition.js)
+// Al prompt la riga digitata viene ricostruita qui (`tab.guardLine`) e INVIO
+// parte solo se il comando è ammesso (checkTerminalCommand, src/term-guard.js).
+// Perché la riga ricostruita coincida con quella della shell si bloccano i tasti
+// che la cambierebbero senza che lo si sappia: frecce (la cronologia è gestita
+// qui), Tab, Ctrl+R, Ctrl+W… Mentre un comando è in esecuzione passa solo Ctrl+C.
+// Il ritorno al prompt arriva dal marker STY, emesso dalla shell a ogni prompt.
+// ---------------------------------------------------------------------------
+
+const GUARD_HISTORY_MAX = 200;
+
+/** Riceve i tasti dell'utente e inoltra alla shell solo quanto ammesso. */
+function guardedTermInput(tab, data) {
+  let out = '';
+  const flush = () => { if (out) { window.api.write(tab.id, out); out = ''; } };
+  // la shell non è al prompt (comando in corso): solo l'interruzione
+  if (!tab.guardAtPrompt) {
+    if (data.includes('\x03')) window.api.write(tab.id, '\x03');
+    return;
+  }
+  // incolla "bracketed": via i delimitatori, il testo vale come digitato
+  data = data.replace(/\x1b\[20[01]~/g, '');
+  if (data === '\x1b[A' || data === '\x1bOA') return guardHistory(tab, -1);
+  if (data === '\x1b[B' || data === '\x1bOB') return guardHistory(tab, 1);
+  if (data.startsWith('\x1b')) return; // altri tasti speciali: frecce, Alt+…, F1…
+
+  for (const ch of data) {
+    if (!tab.guardAtPrompt) break; // dopo un INVIO il resto di un incolla si scarta
+    const code = ch.charCodeAt(0);
+    if (ch === '\r' || ch === '\n') {
+      const line = tab.guardLine;
+      const res = checkTerminalCommand(line, EDITION.terminalCommands);
+      if (!res.ok) {
+        // la riga resta com'è: l'utente può correggerla
+        flush();
+        toast(i18n.t('lite_term_blocked_' + res.reason, { cmd: res.cmd || '' }), true);
+        return;
+      }
+      out += '\r';
+      if (line.trim()) {
+        tab.guardHistory = (tab.guardHistory || []).filter((h) => h !== line).concat(line).slice(-GUARD_HISTORY_MAX);
+      }
+      tab.guardLine = '';
+      tab.guardHistIdx = null;
+      tab.guardAtPrompt = false;
+    } else if (ch === '\x7f' || ch === '\b') {
+      if (tab.guardLine) { tab.guardLine = tab.guardLine.slice(0, -1); out += '\x7f'; }
+    } else if (ch === '\x03') { // Ctrl+C: la shell scarta la riga
+      tab.guardLine = '';
+      tab.guardHistIdx = null;
+      out += ch;
+    } else if (ch === '\x15') { // Ctrl+U: cancella la riga
+      if (tab.guardLine) { tab.guardLine = ''; out += ch; }
+    } else if (ch === '\x0c') { // Ctrl+L: pulisce lo schermo
+      out += ch;
+    } else if (code < 32 || (code >= 0x80 && code < 0xa0)) {
+      // altri caratteri di controllo (Tab, Ctrl+R, Ctrl+W, Ctrl+D…): ignorati
+    } else {
+      tab.guardLine += ch;
+      out += ch;
+    }
+  }
+  flush();
+}
+
+/** Frecce su/giù al prompt: scorre i comandi già eseguiti in questa scheda. */
+function guardHistory(tab, step) {
+  const hist = tab.guardHistory || [];
+  if (!hist.length) return;
+  let i = tab.guardHistIdx == null ? hist.length : tab.guardHistIdx;
+  i = Math.max(0, Math.min(hist.length, i + step));
+  tab.guardHistIdx = i;
+  const next = i === hist.length ? '' : hist[i];
+  // si sostituisce l'intera riga: Ctrl+U la svuota, poi il testo scelto
+  window.api.write(tab.id, (tab.guardLine ? '\x15' : '') + next);
+  tab.guardLine = next;
+}
+
+/** La shell ha stampato un nuovo prompt (marker STY): riga vuota, comandi accettati. */
+function guardPromptReady(tab) {
+  // non dovrebbe restare testo, ma se ce n'è si svuota anche lato shell
+  if (tab.guardLine) window.api.write(tab.id, '\x15');
+  tab.guardLine = '';
+  tab.guardHistIdx = null;
+  tab.guardAtPrompt = true;
+}
+
+/**
+ * Comandi inviati dall'app al terminale (cd del file browser, cat, docker logs…).
+ * Nella lite, se l'utente aveva scritto qualcosa al prompt, la riga si svuota
+ * prima: il comando dell'app non deve accodarsi a un testo non controllato.
+ */
+function termWrite(tab, data) {
+  if (EDITION.terminalCommands && data.endsWith('\r')) {
+    if (tab.guardLine) data = '\x15' + data;
+    tab.guardLine = '';
+    tab.guardHistIdx = null;
+    tab.guardAtPrompt = false;
+  }
+  window.api.write(tab.id, data);
+}
+
 /** Pulisce il terminale (schermo locale + `clear` remoto). */
 function clearTerminal(tab) {
   tab.term.clear();
   // le evidenziazioni della ricerca puntano a righe che non esistono più
   if (tab.search) tab.search.clearDecorations();
-  window.api.write(tab.id, 'clear\r');
+  termWrite(tab, 'clear\r');
   tab.term.focus();
 }
 
@@ -1032,6 +1143,10 @@ function actionIconHtml(a) {
  * sia dal motore delle scorciatoie da tastiera (vedi SCORCIATOIE DA TASTIERA),
  * così i due percorsi restano sempre allineati.
  */
+// pannelli che possono mancare in un'edizione (chiavi di src/edition.js)
+const PANEL_FEATURE = { images: 'panel.images', screens: 'panel.screens', claude: 'panel.claude' };
+const panelAvailable = (actionId) => !PANEL_FEATURE[actionId] || feature(PANEL_FEATURE[actionId]);
+
 const TAB_ACTIONS = [
   { id: 'files',     icon: 'fa-solid fa-list',       labelKey: 'll_button_title',                run: (tab) => showListing(tab) },
   { id: 'clear',     icon: 'fa-solid fa-broom',      labelKey: 'clear_button_title',             run: (tab) => clearTerminal(tab) },
@@ -1043,7 +1158,7 @@ const TAB_ACTIONS = [
   { id: 'cron',      icon: 'fa-solid fa-clock',      labelKey: 'cron_button_title',              run: (tab) => showCrontab(tab) },
   { id: 'monitor',   icon: 'fa-solid fa-gauge-high', labelKey: 'monitor_button_title',           run: (tab) => showMonitor(tab) },
   { id: 'claude',    iconHtml: CLAUDE_ICON_SVG,      labelKey: 'claude_button_title',            run: (tab) => showClaude(tab) },
-];
+].filter((a) => panelAvailable(a.id));
 
 // ---------- Navigazione fra i pannelli (frecce nell'intestazione) ----------
 // Ordine dei pannelli scorsi dalle frecce ‹ ›: id del pannello → azione che lo apre.
@@ -1051,7 +1166,7 @@ const TAB_ACTIONS = [
 const PANEL_NAV_ORDER = [
   ['files', 'files'], ['docker', 'docker'], ['images', 'images'], ['databases', 'databases'],
   ['screens', 'screens'], ['crontab', 'cron'], ['monitor', 'monitor'], ['claude', 'claude'],
-];
+].filter(([, actionId]) => panelAvailable(actionId));
 
 /** Id del pannello mostrato da un overlay (null per editor, attività db…). */
 function panelIdOf(overlay) {
@@ -1698,7 +1813,7 @@ async function showListing(tab, dir, opts = {}) {
 
 /** Naviga il file browser in `target`, allineando anche la shell con una `cd`. */
 function browseTo(tab, target, opts = {}) {
-  window.api.write(tab.id, `cd ${shQuote(target)}\r`);
+  termWrite(tab, `cd ${shQuote(target)}\r`);
   tab.cwd = target;
   if (tab.cwdEl) tab.cwdEl.textContent = target;
   // il listing usa un percorso assoluto via SFTP: non dipende dalla `cd`
@@ -2064,7 +2179,7 @@ function toggleSearch(tab, cwd, overlay) {
       if (!text) return;
       // grep ricorsivo, case-insensitive, con numero di riga, nella cartella corrente
       // (il file browser resta aperto)
-      window.api.write(tab.id, `grep -rni ${shQuote(text)} ${shQuote(cwd)}\r`);
+      termWrite(tab, `grep -rni ${shQuote(text)} ${shQuote(cwd)}\r`);
     }
   });
 }
@@ -2238,7 +2353,7 @@ function makeEntry(tab, entry, cwd) {
 
   // drag&drop fra file browser: ogni voce si può trascinare (tranne ".."), le
   // cartelle sono anche bersaglio di drop
-  if (selectable) setupEntryDrag(row, tab, entry, fullPath, cwd);
+  if (selectable && feature('files.dragdrop')) setupEntryDrag(row, tab, entry, fullPath, cwd);
   if (entry.isDir) row.dataset.dropDir = entry.name === '..' ? parentPath(cwd) : fullPath;
 
   // clic sulla riga: selezione singola, a interruttore con cmd/ctrl, a
@@ -2262,8 +2377,8 @@ function makeEntry(tab, entry, cwd) {
     // doppio clic su file: comportamento scelto nelle impostazioni
     // ("view" = cat nel terminale, il file browser resta aperto; "edit" = editor integrato)
     row.addEventListener('dblclick', () => {
-      if (getDblClickAction() === 'edit') openEmbeddedEditor(tab, entry, fullPath);
-      else window.api.write(tab.id, `cat ${shQuote(fullPath)}\r`);
+      if (getDblClickAction() === 'edit' && feature('files.edit')) openEmbeddedEditor(tab, entry, fullPath);
+      else termWrite(tab, `cat ${shQuote(fullPath)}\r`);
     });
   }
 
@@ -2385,11 +2500,13 @@ function refreshSelBar(tab) {
     actions.appendChild(b);
   };
   add('fa-solid fa-download', i18n.t('download'), (items) => downloadItems(tab, items));
-  add('fa-solid fa-copy', i18n.t('copy'), (items) => putOnClipboard(tab, items, 'copy'));
-  add('fa-solid fa-scissors', i18n.t('cut'), (items) => putOnClipboard(tab, items, 'cut'));
-  add('fa-solid fa-file-zipper', i18n.t('compress_targz'),
-    (items) => compressPrompt(tab, cwd, items, 'targz'));
-  add('fa-solid fa-trash', i18n.t('delete'), (items) => deleteItems(tab, items), 'danger');
+  if (feature('files.copy')) add('fa-solid fa-copy', i18n.t('copy'), (items) => putOnClipboard(tab, items, 'copy'));
+  if (feature('files.cut')) add('fa-solid fa-scissors', i18n.t('cut'), (items) => putOnClipboard(tab, items, 'cut'));
+  if (feature('files.compress')) {
+    add('fa-solid fa-file-zipper', i18n.t('compress_targz'),
+      (items) => compressPrompt(tab, cwd, items, 'targz'));
+  }
+  if (feature('files.delete')) add('fa-solid fa-trash', i18n.t('delete'), (items) => deleteItems(tab, items), 'danger');
   const clear = el('button');
   clear.innerHTML = '<i class="fa-solid fa-xmark"></i>';
   clear.title = i18n.t('sel_clear');
@@ -2559,8 +2676,13 @@ function setupListingDrop(tab, overlay, cwd) {
       : { dir: cwd, hint: overlay };
   };
 
+  const acceptEntries = feature('files.dragdrop'); // voci trascinate da un file browser
+  const acceptFiles = feature('files.import');    // file trascinati dal sistema operativo
+  if (!acceptEntries && !acceptFiles) return;
+
   overlay.addEventListener('dragover', (e) => {
     if (isEntryDrag(e)) {
+      if (!acceptEntries) return;
       e.stopPropagation();
       const t = targetOf(e);
       if (!dropAllowed(tab, t.dir)) return mark(null);
@@ -2570,6 +2692,7 @@ function setupListingDrop(tab, overlay, cwd) {
       return;
     }
     if (!isFileDrag(e)) return; // trascinamento di una scheda: se ne occupa il pane
+    if (!acceptFiles) return;
     // file dal sistema operativo: sempre accettati, vanno nella cartella puntata
     e.stopPropagation();
     e.preventDefault();
@@ -2582,7 +2705,7 @@ function setupListingDrop(tab, overlay, cwd) {
   });
 
   overlay.addEventListener('drop', (e) => {
-    if (!isEntryDrag(e) && !isFileDrag(e)) return;
+    if (!(isEntryDrag(e) && acceptEntries) && !(isFileDrag(e) && acceptFiles)) return;
     e.preventDefault();
     e.stopPropagation();
     const t = targetOf(e);
@@ -2781,7 +2904,7 @@ async function showDocker(tab) {
       header.title = i18n.t('docker_cd_folder', { path: key });
       header.addEventListener('click', () => {
         overlay.remove();
-        window.api.write(tab.id, `cd ${shQuote(key)}\r`);
+        termWrite(tab, `cd ${shQuote(key)}\r`);
         tab.cwd = key;
         if (tab.cwdEl) tab.cwdEl.textContent = key;
         // apre il file browser nella cartella (listing via SFTP, non dipende dalla cd)
@@ -2877,7 +3000,7 @@ function makeDockerRow(tab, c) {
         { action: 'down',    icon: 'fa-arrow-down',       label: i18n.t('docker_down'),    cls: 'd-down' },
         { action: 'pull',    icon: 'fa-cloud-arrow-down', label: i18n.t('docker_pull'),    cls: 'd-pull' },
       ];
-  defs.forEach((d) => {
+  defs.filter((d) => feature('docker.' + d.action)).forEach((d) => {
     const b = el('button', 'docker-btn ' + d.cls);
     b.innerHTML = `<i class="fa-solid ${d.icon}"></i><span class="lbl">${d.label}</span>`;
     b.title = `${d.label} ${c.name}`;
@@ -3019,6 +3142,10 @@ function makeDbRow(tab, d, group) {
   meta.appendChild(name);
   meta.appendChild(sub);
 
+  row.appendChild(meta);
+  // edizione lite: solo l'elenco, nessuna azione
+  if (!feature('databases.actions')) return row;
+
   const btns = el('div', 'docker-actions');
   // query in corso: si aprono solo da qui, e mostrano solo questo database
   const actBtn = el('button', 'docker-btn d-activity');
@@ -3045,7 +3172,6 @@ function makeDbRow(tab, d, group) {
   restoreBtn.addEventListener('click', () => dbRestore(tab, d, group, restoreBtn));
   btns.appendChild(restoreBtn);
 
-  row.appendChild(meta);
   row.appendChild(btns);
   return row;
 }
@@ -3421,7 +3547,7 @@ function openPsql(tab, d, group) {
     const cmd = group && group.source === 'container'
       ? `docker exec -it ${shQuote(group.container)} psql -U ${shQuote(group.user || 'postgres')} -d ${shQuote(d.name)}`
       : `sudo -u postgres psql -d ${shQuote(d.name)}`;
-    window.api.write(tab.id, `clear && ${cmd}\r`);
+    termWrite(tab, `clear && ${cmd}\r`);
     tab.termState = 'shell'; // \q o exit riportano alla shell host
   };
   wait ? setTimeout(run, wait) : run();
@@ -3437,12 +3563,12 @@ function openPsql(tab, d, group) {
  */
 function returnToHostShell(tab) {
   if (tab.termState === 'logs') {
-    window.api.write(tab.id, '\x03'); // Ctrl+C: interrompe il follow dei log
+    termWrite(tab, '\x03'); // Ctrl+C: interrompe il follow dei log
     tab.termState = 'host';
     return 150;
   }
   if (tab.termState === 'shell') {
-    window.api.write(tab.id, 'exit\r'); // esce dalla shell del container
+    termWrite(tab, 'exit\r'); // esce dalla shell del container
     tab.termState = 'host';
     return 250;
   }
@@ -3459,7 +3585,7 @@ async function dockerAction(tab, action, c, btn) {
     const follow = c.running ? '-f ' : '';
     const wait = returnToHostShell(tab); // esci da log/shell aperti in precedenza
     const run = () => {
-      window.api.write(tab.id, `docker logs --tail 200 ${follow}${shQuote(c.id)}\r`);
+      termWrite(tab, `docker logs --tail 200 ${follow}${shQuote(c.id)}\r`);
       if (follow) tab.termState = 'logs'; // il follow blocca il prompt finché non si esce
     };
     wait ? setTimeout(run, wait) : run();
@@ -3476,7 +3602,7 @@ async function dockerAction(tab, action, c, btn) {
     const run = () => {
       tab.term.clear(); // pulisce lo scrollback prima di entrare
       const inner = 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi';
-      window.api.write(tab.id, `clear && docker exec -it ${shQuote(c.name)} sh -c ${shQuote(inner)}\r`);
+      termWrite(tab, `clear && docker exec -it ${shQuote(c.name)} sh -c ${shQuote(inner)}\r`);
       tab.termState = 'shell'; // ora siamo dentro al container
     };
     wait ? setTimeout(run, wait) : run();
@@ -3787,7 +3913,7 @@ async function showScreens(tab) {
   detachBtn.addEventListener('click', () => {
     overlay.remove();
     tab.term.focus();
-    window.api.write(tab.id, '\x01d'); // Ctrl-A, poi d
+    termWrite(tab, '\x01d'); // Ctrl-A, poi d
     setTimeout(() => showScreens(tab), 400);
   });
   const refreshBtn = makeRefreshButton();
@@ -3902,7 +4028,7 @@ function enterScreen(tab, s) {
   if (ov) ov.remove();
   tab.term.clear();
   tab.term.focus();
-  window.api.write(tab.id, `clear && screen -d -r ${shQuote(s.full)}\r`);
+  termWrite(tab, `clear && screen -d -r ${shQuote(s.full)}\r`);
   showScreenBar(tab, s.name);
   // rimuove l'eventuale barra in basso lasciata da versioni precedenti
   setTimeout(() => { window.api.screenClearStatus(tab.id, s.full).catch(() => {}); }, 600);
@@ -3928,7 +4054,7 @@ function hideScreenBar(tab) {
 /** Stacca dallo screen inviando Ctrl-A D al terminale. */
 function detachScreen(tab) {
   tab.term.focus();
-  window.api.write(tab.id, '\x01d'); // Ctrl-A, poi d
+  termWrite(tab, '\x01d'); // Ctrl-A, poi d
   hideScreenBar(tab);
 }
 
@@ -4125,7 +4251,7 @@ async function showCrontab(tab) {
   closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
   closeBtn.title = 'Chiudi';
   closeBtn.addEventListener('click', () => overlay.remove());
-  actions.appendChild(addBtn);
+  if (feature('cron.edit')) actions.appendChild(addBtn);
   actions.appendChild(refreshBtn);
   actions.appendChild(closeBtn);
   head.appendChild(info);
@@ -4167,6 +4293,9 @@ function makeCronRow(tab, job, lines) {
   sub.title = sub.textContent;
   meta.appendChild(name);
   meta.appendChild(sub);
+  row.appendChild(meta);
+  // edizione lite: solo l'elenco, nessuna azione
+  if (!feature('cron.edit')) return row;
 
   const btns = el('div', 'docker-actions');
 
@@ -4195,7 +4324,6 @@ function makeCronRow(tab, job, lines) {
   delBtn.addEventListener('click', () => deleteCron(tab, job, lines, delBtn));
   btns.appendChild(delBtn);
 
-  row.appendChild(meta);
   row.appendChild(btns);
   return row;
 }
@@ -4215,7 +4343,9 @@ function appendCronCommand(tab, container, command) {
     link.addEventListener('click', (e) => {
       e.stopPropagation();
       const name = path.split('/').pop();
-      openEmbeddedEditor(tab, { name }, path);
+      // senza editor (edizione lite) lo script si mostra nel terminale
+      if (feature('files.edit')) openEmbeddedEditor(tab, { name }, path);
+      else termWrite(tab, `cat ${shQuote(path)}\r`);
     });
     container.appendChild(link);
     last = m.index + path.length;
@@ -5089,20 +5219,26 @@ async function startManualPull(tab, targetImage, raw, ui) {
 // MENU CONTESTUALI
 // ============================================================================
 
+/**
+ * Voce di menu condizionata all'edizione: null (scartata da openContextMenu)
+ * se la funzione `key` di src/edition.js non è disponibile.
+ */
+const ifFeature = (key, item) => (feature(key) ? item : null);
+
 /** Voci di menu ricorrenti (creazione, importazione, incolla). */
-const newFileItem = (tab, cwd) => ({
+const newFileItem = (tab, cwd) => ifFeature('files.create', {
   icon: 'fa-solid fa-file-circle-plus', label: i18n.t('new_file'),
   action: () => newFilePrompt(tab, cwd),
 });
-const newFolderItem = (tab, cwd) => ({
+const newFolderItem = (tab, cwd) => ifFeature('files.create', {
   icon: 'fa-solid fa-folder-plus', label: i18n.t('new_folder'),
   action: () => newFolderPrompt(tab, cwd),
 });
-const importItem = (tab, cwd) => ({
+const importItem = (tab, cwd) => ifFeature('files.import', {
   icon: 'fa-solid fa-file-import', label: i18n.t('import_file'),
   action: () => importLocal(tab, cwd),
 });
-const pasteItem = (tab, cwd) => ({
+const pasteItem = (tab, cwd) => ifFeature('files.paste', {
   icon: 'fa-solid fa-paste',
   label: i18n.t(remoteClipboard && remoteClipboard.mode === 'cut' ? 'paste_move' : 'paste')
     + (remoteClipboard ? ` (${clipboardLabel()})` : ''),
@@ -5127,18 +5263,18 @@ function openEntryContextMenu(e, tab, entry, fullPath, cwd, row) {
       { icon: 'fa-solid fa-download', label: i18n.t('sel_download', { count: count }),
         action: () => downloadItems(tab, sel) },
       { sep: true },
-      { icon: 'fa-solid fa-copy', label: i18n.t('sel_copy', { count: count }),
-        action: () => putOnClipboard(tab, sel, 'copy') },
-      { icon: 'fa-solid fa-scissors', label: i18n.t('sel_cut', { count: count }),
-        action: () => putOnClipboard(tab, sel, 'cut') },
+      ifFeature('files.copy', { icon: 'fa-solid fa-copy', label: i18n.t('sel_copy', { count: count }),
+        action: () => putOnClipboard(tab, sel, 'copy') }),
+      ifFeature('files.cut', { icon: 'fa-solid fa-scissors', label: i18n.t('sel_cut', { count: count }),
+        action: () => putOnClipboard(tab, sel, 'cut') }),
       pasteItem(tab, cwd),
-      { icon: 'fa-solid fa-trash', label: i18n.t('sel_delete', { count: count }),
-        action: () => deleteItems(tab, sel) },
+      ifFeature('files.delete', { icon: 'fa-solid fa-trash', label: i18n.t('sel_delete', { count: count }),
+        action: () => deleteItems(tab, sel) }),
       { sep: true },
-      { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_targz'),
-        action: () => compressPrompt(tab, cwd, sel, 'targz') },
-      { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_zip'),
-        action: () => compressPrompt(tab, cwd, sel, 'zip') },
+      ifFeature('files.compress', { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_targz'),
+        action: () => compressPrompt(tab, cwd, sel, 'targz') }),
+      ifFeature('files.compress', { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_zip'),
+        action: () => compressPrompt(tab, cwd, sel, 'zip') }),
       { sep: true },
       { icon: 'fa-solid fa-xmark', label: i18n.t('sel_clear'), action: () => clearSelection(tab) },
     ]);
@@ -5155,14 +5291,14 @@ function openEntryContextMenu(e, tab, entry, fullPath, cwd, row) {
       icon: 'fa-solid fa-eye',
       label: i18n.t('view_cat'),
       // come il doppio clic: cat nel terminale, il file browser resta aperto
-      action: () => window.api.write(tab.id, `cat ${shQuote(fullPath)}\r`),
+      action: () => termWrite(tab, `cat ${shQuote(fullPath)}\r`),
     });
-    items.push({
+    items.push(ifFeature('files.edit', {
       icon: 'fa-solid fa-file-pen',
       label: i18n.t('edit_with_editor'),
       action: () => openEmbeddedEditor(tab, entry, fullPath),
-    });
-    items.push({
+    }));
+    items.push(ifFeature('files.edit', {
       icon: 'fa-solid fa-pen-to-square',
       label: i18n.t('edit'),
       action: () => {
@@ -5170,42 +5306,42 @@ function openEntryContextMenu(e, tab, entry, fullPath, cwd, row) {
         const ov = tab.hostEl.querySelector('.ll-overlay');
         if (ov) ov.remove();
         tab.term.focus();
-        window.api.write(tab.id, `sudo nano ${shQuote(fullPath)}\r`);
+        termWrite(tab, `sudo nano ${shQuote(fullPath)}\r`);
       },
-    });
+    }));
     if (isScriptFile(entry.name)) {
-      items.push({
+      items.push(ifFeature('files.chmod', {
         icon: 'fa-solid fa-gears',
         label: i18n.t('make_executable'),
         disabled: !!entry.isExec,
         action: () => makeExecutable(tab, entry, fullPath),
-      });
+      }));
     }
     if (isArchiveFile(entry.name)) {
-      items.push({
+      items.push(ifFeature('files.extract', {
         icon: 'fa-solid fa-box-open',
         label: i18n.t('extract_here'),
         action: () => extractEntry(tab, entry, fullPath, cwd),
-      });
+      }));
     }
     items.push({ sep: true });
   }
 
   items.push(
-    { icon: 'fa-solid fa-i-cursor', label: i18n.t('rename'),
-      action: () => renameEntryPrompt(tab, entry, fullPath, cwd, row) },
-    { icon: 'fa-solid fa-copy', label: i18n.t('copy'),
-      action: () => putOnClipboard(tab, [one], 'copy') },
-    { icon: 'fa-solid fa-scissors', label: i18n.t('cut'),
-      action: () => putOnClipboard(tab, [one], 'cut') },
+    ifFeature('files.rename', { icon: 'fa-solid fa-i-cursor', label: i18n.t('rename'),
+      action: () => renameEntryPrompt(tab, entry, fullPath, cwd, row) }),
+    ifFeature('files.copy', { icon: 'fa-solid fa-copy', label: i18n.t('copy'),
+      action: () => putOnClipboard(tab, [one], 'copy') }),
+    ifFeature('files.cut', { icon: 'fa-solid fa-scissors', label: i18n.t('cut'),
+      action: () => putOnClipboard(tab, [one], 'cut') }),
     pasteItem(tab, cwd),
-    { icon: 'fa-solid fa-trash', label: i18n.t('delete'),
-      action: () => deleteItems(tab, [one]) },
+    ifFeature('files.delete', { icon: 'fa-solid fa-trash', label: i18n.t('delete'),
+      action: () => deleteItems(tab, [one]) }),
     { sep: true },
-    { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_targz'),
-      action: () => compressPrompt(tab, cwd, [one], 'targz') },
-    { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_zip'),
-      action: () => compressPrompt(tab, cwd, [one], 'zip') },
+    ifFeature('files.compress', { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_targz'),
+      action: () => compressPrompt(tab, cwd, [one], 'targz') }),
+    ifFeature('files.compress', { icon: 'fa-solid fa-file-zipper', label: i18n.t('compress_zip'),
+      action: () => compressPrompt(tab, cwd, [one], 'zip') }),
     { sep: true },
     // Scarica: disponibile sia per i file che per le cartelle
     { icon: 'fa-solid fa-download', label: i18n.t('download'),
@@ -5863,7 +5999,8 @@ function createEditorFinder(cm, host, { save }) {
 
 function openTermContextMenu(e, tab) {
   const items = [
-    {
+    // nella lite il terminale non esegue comandi che chiedono una password
+    ifFeature('terminal.free', {
       icon: 'fa-solid fa-key',
       label: i18n.t('paste_password'),
       disabled: !tab.server.password,
@@ -5873,15 +6010,25 @@ function openTermContextMenu(e, tab) {
         tab.term.focus();
         toast(i18n.t('password_pasted'));
       },
-    },
+    }),
   ];
   openContextMenu(e.clientX, e.clientY, items);
 }
 
 function openContextMenu(x, y, items) {
+  // le voci assenti nell'edizione corrente arrivano come null: si scartano,
+  // insieme ai separatori rimasti in testa, in coda o doppi
+  const list = [];
+  items.filter(Boolean).forEach((it) => {
+    if (it.sep && (!list.length || list[list.length - 1].sep)) return;
+    list.push(it);
+  });
+  while (list.length && list[list.length - 1].sep) list.pop();
+  if (!list.length) return;
+
   const menu = $('#ctx-menu');
   menu.innerHTML = '';
-  items.forEach((it) => {
+  list.forEach((it) => {
     if (it.sep) { menu.appendChild(el('div', 'sep')); return; }
     const d = el('div', 'item' + (it.disabled ? ' disabled' : ''));
     if (it.icon) {
@@ -7368,6 +7515,7 @@ window.api.onCwd(({ id, cwd }) => {
 window.api.onSty(({ id, sty }) => {
   const tab = tabs.get(id);
   if (!tab) return;
+  if (EDITION.terminalCommands) guardPromptReady(tab);
   if (!sty) {
     // piccola finestra di tolleranza per ignorare i marker residui post-attach
     if (tab.screenBarShownAt && Date.now() - tab.screenBarShownAt < 700) return;
@@ -7388,7 +7536,11 @@ window.api.onClaudeLogin(onClaudeLogin);
 
 window.api.onClosed(({ id, clean, reason }) => {
   const tab = tabs.get(id);
-  if (tab) handleSessionLost(tab, { clean, reason });
+  if (!tab) return;
+  // terminale limitato: fino al prompt della nuova shell non si accetta input
+  tab.guardAtPrompt = false;
+  tab.guardLine = '';
+  handleSessionLost(tab, { clean, reason });
 });
 
 // ============================================================================
@@ -7717,7 +7869,19 @@ function applyUITexts() {
   // Header configurazione
   const configTitle = document.querySelector('.config-header h1');
   const configSubtitle = document.querySelector('.config-header p');
-  if (configTitle) configTitle.innerHTML = i18n.t('config_header_title');
+  if (configTitle) {
+    configTitle.innerHTML = i18n.t('config_header_title');
+    // edizione lite: badge sovrapposto all'angolo in basso a destra del logo
+    const logo = configTitle.querySelector('.app-logo');
+    if (EDITION.isLite && logo) {
+      const wrap = el('span', 'app-logo-wrap');
+      logo.replaceWith(wrap);
+      wrap.appendChild(logo);
+      const badge = el('span', 'edition-badge');
+      badge.textContent = 'Lite';
+      wrap.appendChild(badge);
+    }
+  }
   if (configSubtitle) configSubtitle.textContent = i18n.t('config_header_subtitle');
 
   // Titolo pannello server
@@ -8349,6 +8513,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   i18n.setLanguage(i18n.getLanguage());
   applyUITexts();
 
+  // edizione lite: titolo della finestra
+  if (EDITION.isLite) document.title = 'Remote Guru Lite';
+
   loadServers();
 
   // tema: applica quello salvato e collega la dropdown
@@ -8390,6 +8557,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // doppio clic su file: visualizza (cat) o modifica con l'editor integrato
   const dblSelect = $('#dblclick-select');
+  if (!feature('files.edit')) dblSelect.closest('.settings-card').classList.add('hidden');
   dblSelect.value = getDblClickAction();
   dblSelect.addEventListener('change', (e) => {
     try { localStorage.setItem(DBLCLICK_KEY, e.target.value); } catch (_) {}

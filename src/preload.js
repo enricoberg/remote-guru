@@ -3,6 +3,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  // edizione dell'app ('full' | 'lite'): vedi src/edition.js
+  edition: ipcRenderer.sendSync('app:edition'),
+
   // servers.json
   listServers: () => ipcRenderer.invoke('servers:list'),
   saveServers: (list) => ipcRenderer.invoke('servers:save', list),
