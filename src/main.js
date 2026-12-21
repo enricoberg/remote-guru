@@ -3,10 +3,12 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const ssh = require('./ssh');
 const transfers = require('./transfers');
 const createEdition = require('./edition');
+const { parseSshConfig } = require('./ssh-config');
 
 // Edizione dell'app (full / lite): vedi src/edition.js. Nella build lite il
 // package.json pacchettizzato contiene "edition": "lite" (electron-builder.lite.js);
@@ -198,6 +200,26 @@ ipcMain.handle('servers:import', async () => {
   // file esportati da versioni precedenti (o dall'app mobile): senza id
   ensureServerIds(data);
   return data;
+});
+
+/**
+ * Legge un file di configurazione OpenSSH e restituisce gli host trovati come
+ * candidati da importare (vedi src/ssh-config.js). Senza `pick` si legge
+ * ~/.ssh/config; con `pick`, o se quello non esiste, si chiede il file.
+ * Ritorna null se l'utente annulla.
+ */
+ipcMain.handle('servers:sshConfigScan', async (_e, opts = {}) => {
+  let file = path.join(os.homedir(), '.ssh', 'config');
+  if (opts.pick || !fs.existsSync(file)) {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importa da configurazione SSH',
+      defaultPath: fs.existsSync(path.dirname(file)) ? path.dirname(file) : os.homedir(),
+      properties: ['openFile', 'showHiddenFiles'],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    file = res.filePaths[0];
+  }
+  return parseSshConfig(file);
 });
 
 ipcMain.handle('dialog:pickPem', async () => {

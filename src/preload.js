@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   saveServers: (list) => ipcRenderer.invoke('servers:save', list),
   exportServers: () => ipcRenderer.invoke('servers:export'),
   importServers: () => ipcRenderer.invoke('servers:import'),
+  // host di ~/.ssh/config (o di un file scelto, con pick: true) da importare
+  scanSshConfig: (opts) => ipcRenderer.invoke('servers:sshConfigScan', opts || {}),
   pickPem: () => ipcRenderer.invoke('dialog:pickPem'),
 
   // ssh

@@ -80,6 +80,15 @@ npm run dist:mac
   in the Lite edition as well. Each server in `servers.json` now has a stable `id`
   (added automatically to files from earlier versions) and, when it uses a bridge,
   a `jumpVia` field holding the bridge's `id`.
+- **Import from SSH config**: *Settings → Import from SSH config* reads
+  `~/.ssh/config` (or another file, via *Other file…*), `Include`s and `Host *`
+  defaults included, and lists its hosts to pick from. Selected hosts are
+  **added** to the existing list (hosts already saved, same host, port and user,
+  are not duplicated), with `HostName`, `User`, `Port` and the first existing
+  `IdentityFile` as the PEM key. `ProxyJump` (chains too) and the classic
+  `ProxyCommand ssh -W %h:%p` become SSH bridges, adding the bridges needed;
+  other `ProxyCommand`s and `Match` blocks are flagged and skipped. Passwords and
+  passphrases are not in the SSH config: enter them afterwards.
 - **Browser-style tabs**: several connections open at the same time.
 - **Split view**: drag a tab into the terminal area to place two sessions
   side by side; the central divider is resizable.

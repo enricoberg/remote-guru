@@ -148,6 +148,226 @@ async function importServers() {
   }
 }
 
+/**
+ * Importa server da un file di configurazione OpenSSH (~/.ssh/config).
+ * Il main legge il file (src/ssh-config.js) e restituisce i candidati; qui si
+ * mostrano in una finestra, si scelgono e si AGGIUNGONO all'elenco attuale
+ * (non lo sostituiscono). Un host uguale a un server già salvato (stesso
+ * host, porta e utente) non si duplica: chi ci passa attraverso usa quello.
+ * I ponti (ProxyJump) richiesti dagli host scelti si aggiungono da soli.
+ */
+async function importSshConfig(pick = false) {
+  let scan;
+  try {
+    scan = await window.api.scanSshConfig({ pick });
+  } catch (e) {
+    toast(i18n.t('sshimp_error', { error: e.message || e }), true);
+    return;
+  }
+  if (!scan) return; // annullato
+
+  const byKey = new Map(scan.entries.map((c) => [c.key, c]));
+  const sameServer = (s, c) =>
+    (s.host || '').toLowerCase() === c.host.toLowerCase()
+    && (Number(s.port) || 22) === c.port
+    && (s.username || '') === c.username;
+  const existingOf = (c) => servers.find((s) => sameServer(s, c)) || null;
+  const labelOf = (key) => {
+    const c = byKey.get(key);
+    if (!c) return '?';
+    return c.synthetic ? `${c.username}@${c.host}${c.port !== 22 ? ':' + c.port : ''}` : c.alias;
+  };
+
+  // --- finestra ---
+  const back = el('div', 'rg-modal-back');
+  const box = el('div', 'rg-modal sshimp');
+  const head = el('div', 'rg-modal-head');
+  const title = el('span');
+  title.innerHTML = `<i class="fa-solid fa-terminal"></i> ${escapeHtml(i18n.t('sshimp_title'))}`;
+  const closeBtn = el('button');
+  closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  head.append(title, closeBtn);
+  const body = el('div', 'rg-modal-body');
+  box.append(head, body);
+  back.appendChild(box);
+
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dismiss();
+  };
+  const dismiss = () => {
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  document.addEventListener('keydown', onKey, true);
+  closeBtn.addEventListener('click', dismiss);
+  back.addEventListener('click', (e) => { if (e.target === back) dismiss(); });
+
+  // file letto + scelta di un altro file
+  const fileRow = el('div', 'sshimp-file');
+  const fileName = el('span');
+  fileName.textContent = scan.file;
+  fileName.title = scan.files.join('\n');
+  const otherBtn = el('button', 'btn btn-sm');
+  otherBtn.innerHTML = `<i class="fa-solid fa-folder-open"></i> ${escapeHtml(i18n.t('sshimp_other_file'))}`;
+  otherBtn.addEventListener('click', () => { dismiss(); importSshConfig(true); });
+  fileRow.append(fileName, otherBtn);
+  body.appendChild(fileRow);
+
+  // avvisi sul file (Match ignorati, Include illeggibili)
+  const matchCount = scan.warnings.filter((w) => w.code === 'match_ignored').length;
+  const warnTexts = [];
+  if (matchCount) warnTexts.push(i18n.t('sshimp_warn_match', { count: matchCount }));
+  scan.warnings.filter((w) => w.code === 'include_unreadable')
+    .forEach((w) => warnTexts.push(i18n.t('sshimp_warn_include', { file: w.file })));
+  warnTexts.forEach((t) => {
+    const w = el('div', 'sshimp-warn');
+    w.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ';
+    w.appendChild(document.createTextNode(t));
+    body.appendChild(w);
+  });
+
+  const listed = scan.entries.filter((c) => !c.synthetic);
+  if (!listed.length) {
+    const empty = el('div', 'sshimp-empty');
+    empty.textContent = i18n.t('sshimp_empty');
+    body.appendChild(empty);
+    document.body.appendChild(back);
+    return;
+  }
+
+  // gruppo + seleziona tutti/nessuno
+  const tools = el('div', 'sshimp-tools');
+  const groupLabel = el('label');
+  groupLabel.textContent = i18n.t('sshimp_group');
+  const groupInput = el('input');
+  groupInput.type = 'text';
+  groupInput.value = i18n.t('sshimp_group_default');
+  groupLabel.appendChild(groupInput);
+  const allBtn = el('button', 'btn btn-sm');
+  allBtn.textContent = i18n.t('sshimp_select_all');
+  const noneBtn = el('button', 'btn btn-sm');
+  noneBtn.textContent = i18n.t('sshimp_select_none');
+  tools.append(groupLabel, allBtn, noneBtn);
+  body.appendChild(tools);
+
+  const list = el('ul', 'sshimp-list');
+  const boxes = [];
+  const badge = (text, cls = '') => {
+    const b = el('span', 'sshimp-badge' + (cls ? ' ' + cls : ''));
+    b.textContent = text;
+    return b;
+  };
+  listed.forEach((c) => {
+    const li = el('li');
+    const lab = el('label');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    const exists = existingOf(c);
+    cb.checked = !exists;
+    cb.disabled = !!exists;
+    cb.dataset.key = c.key;
+    if (!exists) boxes.push(cb);
+    const name = el('span', 'sshimp-name');
+    name.textContent = c.alias;
+    const addr = el('span', 'sshimp-addr');
+    addr.textContent = `${c.username}@${c.host}${c.port !== 22 ? ':' + c.port : ''}`;
+    lab.append(cb, name, addr);
+    const badges = el('span', 'sshimp-badges');
+    if (exists) badges.appendChild(badge(i18n.t('sshimp_exists'), 'muted'));
+    if (c.jumpKey) badges.appendChild(badge(i18n.t('sshimp_via', { name: labelOf(c.jumpKey) }), 'jump'));
+    if (c.identityFile && c.identityMissing) badges.appendChild(badge(i18n.t('sshimp_key_missing'), 'warn'));
+    if (!c.identityFile) badges.appendChild(badge(i18n.t('sshimp_no_key'), 'muted'));
+    if (c.notes.includes('proxycommand_unsupported')) badges.appendChild(badge(i18n.t('sshimp_proxycommand'), 'warn'));
+    if (c.notes.includes('jump_too_long')) badges.appendChild(badge(i18n.t('sshimp_jump_too_long'), 'warn'));
+    if (c.identityFile) lab.title = c.identityFile;
+    lab.appendChild(badges);
+    li.appendChild(lab);
+    list.appendChild(li);
+  });
+  body.appendChild(list);
+
+  const hint = el('div', 'sshimp-hint');
+  hint.textContent = i18n.t('sshimp_hint');
+  body.appendChild(hint);
+
+  const foot = el('div', 'sshimp-foot');
+  const cancelBtn = el('button', 'btn');
+  cancelBtn.textContent = i18n.t('sshimp_cancel');
+  const okBtn = el('button', 'btn btn-primary');
+  foot.append(cancelBtn, okBtn);
+  body.appendChild(foot);
+
+  const refreshCount = () => {
+    const n = boxes.filter((b) => b.checked).length;
+    okBtn.textContent = i18n.t('sshimp_import_btn', { count: n });
+    okBtn.disabled = n === 0;
+  };
+  boxes.forEach((b) => b.addEventListener('change', refreshCount));
+  allBtn.addEventListener('click', () => { boxes.forEach((b) => { b.checked = true; }); refreshCount(); });
+  noneBtn.addEventListener('click', () => { boxes.forEach((b) => { b.checked = false; }); refreshCount(); });
+  cancelBtn.addEventListener('click', dismiss);
+  refreshCount();
+  document.body.appendChild(back);
+
+  okBtn.addEventListener('click', async () => {
+    const group = groupInput.value.trim();
+    const keyToId = new Map();
+    const added = [];
+    const chosen = new Set(boxes.filter((b) => b.checked).map((b) => b.dataset.key));
+    let bridges = 0; // server aggiunti solo perché fanno da ponte a quelli scelti
+    // id del server per il candidato `key`: quello già salvato, o uno nuovo
+    // (aggiungendo prima, ricorsivamente, il suo ponte)
+    const ensure = (key) => {
+      if (keyToId.has(key)) return keyToId.get(key);
+      const c = byKey.get(key);
+      if (!c) return null;
+      const exists = existingOf(c);
+      if (exists) {
+        keyToId.set(key, exists.id);
+        return exists.id;
+      }
+      const id = newServerId();
+      keyToId.set(key, id);
+      const jumpVia = c.jumpKey ? ensure(c.jumpKey) : null;
+      const s = {
+        id,
+        nickname: c.synthetic ? labelOf(key) : c.alias,
+        name: `${c.username}@${c.host}`,
+        host: c.host,
+        port: c.port,
+        username: c.username,
+        usePem: !!c.identityFile,
+        pemPath: c.identityFile || '',
+        password: '',
+        passphrase: '',
+        ...(group ? { group } : {}),
+        ...(jumpVia ? { jumpVia } : {}),
+      };
+      added.push(s);
+      if (!chosen.has(key)) bridges++;
+      return id;
+    };
+    chosen.forEach((key) => ensure(key));
+    dismiss();
+    if (!added.length) return;
+    servers.push(...added);
+    try {
+      await persistServers();
+    } catch (e) {
+      servers = servers.filter((s) => !added.includes(s)); // niente a metà
+      toast(i18n.t('sshimp_error', { error: e.message || e }), true);
+      return;
+    }
+    renderServerList();
+    toast(bridges
+      ? i18n.t('sshimp_done_bridges', { count: added.length, bridges })
+      : i18n.t('sshimp_done', { count: added.length }));
+  });
+}
+
 function renderServerList() {
   const ul = $('#server-list');
   ul.innerHTML = '';
@@ -8145,6 +8365,9 @@ function applyUITexts() {
   const importBtn = $('#btn-import');
   if (importBtn) importBtn.innerHTML = `<i class="fa-solid fa-upload"></i> ${i18n.t('settings_btn_import')}`;
 
+  const importSshBtn = $('#btn-import-ssh');
+  if (importSshBtn) importSshBtn.innerHTML = `<i class="fa-solid fa-terminal"></i> ${i18n.t('settings_btn_import_ssh')}`;
+
   const exportBtn = $('#btn-export');
   if (exportBtn) exportBtn.innerHTML = `<i class="fa-solid fa-download"></i> ${i18n.t('settings_btn_export')}`;
 
@@ -8694,6 +8917,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#btn-new').addEventListener('click', newServer);
   $('#btn-export').addEventListener('click', exportServers);
   $('#btn-import').addEventListener('click', importServers);
+  $('#btn-import-ssh').addEventListener('click', () => importSshConfig());
 
   // occhio mostra/nascondi sui campi password
   $('#server-form').querySelectorAll('.btn-eye').forEach((btn) => {

@@ -4070,5 +4070,181 @@
     "fr": "Supprimer \"{nickname}\" ?\n\nIl sert de rebond SSH pour : {servers}. Ces serveurs se connecteront de nouveau directement.",
     "de": "\"{nickname}\" löschen?\n\nEr wird als SSH-Brücke verwendet von: {servers}. Diese Server verbinden sich wieder direkt.",
     "pt": "Excluir \"{nickname}\"?\n\nEle é usado como ponte SSH por: {servers}. Esses servidores voltarão a se conectar diretamente."
+  },
+  "settings_btn_import_ssh": {
+    "it": "Importa da config SSH",
+    "en": "Import from SSH config",
+    "es": "Importar desde config SSH",
+    "fr": "Importer depuis la config SSH",
+    "de": "Aus SSH-Config importieren",
+    "pt": "Importar da config SSH"
+  },
+  "sshimp_title": {
+    "it": "Importa da configurazione SSH",
+    "en": "Import from SSH configuration",
+    "es": "Importar desde la configuración SSH",
+    "fr": "Importer depuis la configuration SSH",
+    "de": "Aus SSH-Konfiguration importieren",
+    "pt": "Importar da configuração SSH"
+  },
+  "sshimp_other_file": {
+    "it": "Altro file…",
+    "en": "Other file…",
+    "es": "Otro archivo…",
+    "fr": "Autre fichier…",
+    "de": "Andere Datei…",
+    "pt": "Outro arquivo…"
+  },
+  "sshimp_group": {
+    "it": "Gruppo",
+    "en": "Group",
+    "es": "Grupo",
+    "fr": "Groupe",
+    "de": "Gruppe",
+    "pt": "Grupo"
+  },
+  "sshimp_group_default": {
+    "it": "SSH config",
+    "en": "SSH config",
+    "es": "SSH config",
+    "fr": "SSH config",
+    "de": "SSH config",
+    "pt": "SSH config"
+  },
+  "sshimp_select_all": {
+    "it": "Tutti",
+    "en": "All",
+    "es": "Todos",
+    "fr": "Tous",
+    "de": "Alle",
+    "pt": "Todos"
+  },
+  "sshimp_select_none": {
+    "it": "Nessuno",
+    "en": "None",
+    "es": "Ninguno",
+    "fr": "Aucun",
+    "de": "Keine",
+    "pt": "Nenhum"
+  },
+  "sshimp_empty": {
+    "it": "Nessun host trovato nel file (i pattern come Host * non sono server).",
+    "en": "No hosts found in the file (patterns such as Host * are not servers).",
+    "es": "No se encontraron hosts en el archivo (los patrones como Host * no son servidores).",
+    "fr": "Aucun hôte trouvé dans le fichier (les motifs comme Host * ne sont pas des serveurs).",
+    "de": "Keine Hosts in der Datei gefunden (Muster wie Host * sind keine Server).",
+    "pt": "Nenhum host encontrado no arquivo (padrões como Host * não são servidores)."
+  },
+  "sshimp_exists": {
+    "it": "già presente",
+    "en": "already saved",
+    "es": "ya presente",
+    "fr": "déjà présent",
+    "de": "bereits vorhanden",
+    "pt": "já presente"
+  },
+  "sshimp_via": {
+    "it": "tramite {name}",
+    "en": "via {name}",
+    "es": "a través de {name}",
+    "fr": "via {name}",
+    "de": "über {name}",
+    "pt": "via {name}"
+  },
+  "sshimp_key_missing": {
+    "it": "chiave non trovata",
+    "en": "key not found",
+    "es": "clave no encontrada",
+    "fr": "clé introuvable",
+    "de": "Schlüssel nicht gefunden",
+    "pt": "chave não encontrada"
+  },
+  "sshimp_no_key": {
+    "it": "nessuna chiave: password",
+    "en": "no key: password",
+    "es": "sin clave: contraseña",
+    "fr": "pas de clé : mot de passe",
+    "de": "kein Schlüssel: Passwort",
+    "pt": "sem chave: senha"
+  },
+  "sshimp_proxycommand": {
+    "it": "ProxyCommand non supportato",
+    "en": "ProxyCommand not supported",
+    "es": "ProxyCommand no compatible",
+    "fr": "ProxyCommand non pris en charge",
+    "de": "ProxyCommand nicht unterstützt",
+    "pt": "ProxyCommand não suportado"
+  },
+  "sshimp_jump_too_long": {
+    "it": "troppi ponti (max 5)",
+    "en": "too many bridges (max 5)",
+    "es": "demasiados puentes (máx. 5)",
+    "fr": "trop de ponts (max 5)",
+    "de": "zu viele Brücken (max. 5)",
+    "pt": "pontes demais (máx. 5)"
+  },
+  "sshimp_warn_match": {
+    "it": "Blocchi Match ignorati: {count}",
+    "en": "Match blocks ignored: {count}",
+    "es": "Bloques Match ignorados: {count}",
+    "fr": "Blocs Match ignorés : {count}",
+    "de": "Ignorierte Match-Blöcke: {count}",
+    "pt": "Blocos Match ignorados: {count}"
+  },
+  "sshimp_warn_include": {
+    "it": "Include non leggibile: {file}",
+    "en": "Unreadable Include: {file}",
+    "es": "Include ilegible: {file}",
+    "fr": "Include illisible : {file}",
+    "de": "Include nicht lesbar: {file}",
+    "pt": "Include ilegível: {file}"
+  },
+  "sshimp_hint": {
+    "it": "I ponti necessari si aggiungono da soli. Password e passphrase non sono nel config SSH: si inseriscono poi nel server.",
+    "en": "Required bridges are added automatically. Passwords and passphrases are not in the SSH config: enter them in the server afterwards.",
+    "es": "Los puentes necesarios se añaden solos. Contraseñas y passphrases no están en la config SSH: se introducen después en el servidor.",
+    "fr": "Les ponts nécessaires sont ajoutés automatiquement. Mots de passe et passphrases ne figurent pas dans la config SSH : saisissez-les ensuite dans le serveur.",
+    "de": "Benötigte Brücken werden automatisch hinzugefügt. Passwörter und Passphrasen stehen nicht in der SSH-Config: danach im Server eintragen.",
+    "pt": "As pontes necessárias são adicionadas automaticamente. Senhas e passphrases não estão na config SSH: insira-as depois no servidor."
+  },
+  "sshimp_import_btn": {
+    "it": "Importa ({count})",
+    "en": "Import ({count})",
+    "es": "Importar ({count})",
+    "fr": "Importer ({count})",
+    "de": "Importieren ({count})",
+    "pt": "Importar ({count})"
+  },
+  "sshimp_cancel": {
+    "it": "Annulla",
+    "en": "Cancel",
+    "es": "Cancelar",
+    "fr": "Annuler",
+    "de": "Abbrechen",
+    "pt": "Cancelar"
+  },
+  "sshimp_done": {
+    "it": "Aggiunti {count} server",
+    "en": "Added {count} servers",
+    "es": "Añadidos {count} servidores",
+    "fr": "{count} serveurs ajoutés",
+    "de": "{count} Server hinzugefügt",
+    "pt": "Adicionados {count} servidores"
+  },
+  "sshimp_done_bridges": {
+    "it": "Aggiunti {count} server (di cui {bridges} ponti)",
+    "en": "Added {count} servers ({bridges} of them bridges)",
+    "es": "Añadidos {count} servidores ({bridges} puentes)",
+    "fr": "{count} serveurs ajoutés (dont {bridges} ponts)",
+    "de": "{count} Server hinzugefügt (davon {bridges} Brücken)",
+    "pt": "Adicionados {count} servidores ({bridges} pontes)"
+  },
+  "sshimp_error": {
+    "it": "Errore nella lettura del config SSH: {error}",
+    "en": "Error reading the SSH config: {error}",
+    "es": "Error al leer la config SSH: {error}",
+    "fr": "Erreur de lecture de la config SSH : {error}",
+    "de": "Fehler beim Lesen der SSH-Config: {error}",
+    "pt": "Erro ao ler a config SSH: {error}"
   }
 }

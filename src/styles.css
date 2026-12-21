@@ -1874,6 +1874,45 @@ body {
 .editor-overlay .CodeMirror-dialog { background: var(--glass-thick); border-color: var(--glass-edge-soft); }
 .editor-overlay .CodeMirror-dialog input { border-radius: var(--r-xs); }
 
+/* ---------- Importa da config SSH ---------- */
+.rg-modal.sshimp { width: min(680px, 92vw); font-family: var(--font-ui); }
+.sshimp-file {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  padding: 6px 0 10px; color: var(--muted); font-family: var(--font-mono); font-size: 12px;
+}
+.sshimp-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sshimp-file .btn { flex-shrink: 0; }
+.sshimp-warn { color: var(--yellow); font-size: 12px; padding: 2px 0 6px; }
+.sshimp-empty { color: var(--muted); padding: 14px 0; text-align: center; }
+.sshimp-tools { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; }
+.sshimp-tools label { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--muted); font-size: 12px; }
+.sshimp-tools input {
+  flex: 1; max-width: 220px; padding: 4px 8px; border-radius: var(--r-sm);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.sshimp-list {
+  list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.sshimp-list li + li { border-top: 1px solid var(--border); }
+.sshimp-list label {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; flex-wrap: wrap;
+}
+.sshimp-list label:hover { background: var(--glass-hover); }
+.sshimp-list input:disabled + .sshimp-name { color: var(--muted); }
+.sshimp-name { font-weight: 600; color: var(--text); }
+.sshimp-addr { color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
+.sshimp-badges { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.sshimp-badge {
+  font-size: 11px; padding: 1px 8px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+.sshimp-badge.jump { color: var(--accent); border-color: var(--accent); }
+.sshimp-badge.warn { color: var(--yellow); border-color: var(--yellow); }
+.sshimp-hint { color: var(--muted); font-size: 12px; padding: 10px 0 4px; }
+.sshimp-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; }
+.sshimp-foot .btn:disabled { opacity: .5; cursor: default; filter: none; }
+
 /* ---------- Finestra modale (Proprietà) ---------- */
 .rg-modal-back {
   background: rgba(0, 0, 0, .32);
