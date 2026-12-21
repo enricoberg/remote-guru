@@ -116,6 +116,12 @@ contextBridge.exposeInMainWorld('api', {
   onClaudeEvent: (cb) => ipcRenderer.on('claude:event', (_e, p) => cb(p)),
   onClaudeLogin: (cb) => ipcRenderer.on('claude:login', (_e, p) => cb(p)),
 
+  // aggiornamenti dell'app (GitHub Releases), vedi src/updater.js
+  updateState: () => ipcRenderer.invoke('update:state'),
+  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
+  onUpdateState: (cb) => ipcRenderer.on('update:state', (_e, p) => cb(p)),
+
   // eventi dal main
   onData: (cb) => ipcRenderer.on('ssh:data', (_e, p) => cb(p)),
   onCwd: (cb) => ipcRenderer.on('ssh:cwd', (_e, p) => cb(p)),

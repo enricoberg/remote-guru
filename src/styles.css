@@ -2245,6 +2245,40 @@ body {
 /* la card con la tendina aperta sta sopra alle card successive (backdrop-filter crea contesti di sovrapposizione) */
 .settings-card:has(.cselect.open) { position: relative; z-index: 10; }
 
+/* ---------- Aggiornamento disponibile ---------- */
+/* riquadro in basso a destra: non copre toast e connessioni in corso (al centro) */
+.update-card {
+  position: fixed; right: 20px; bottom: 20px; z-index: 2500;
+  width: min(340px, calc(100vw - 40px));
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+  animation: lg-rise .45s var(--ease-spring);
+}
+.update-card.error { border-color: color-mix(in srgb, var(--red) 70%, transparent); }
+.update-head { display: flex; align-items: flex-start; gap: 12px; }
+.update-icon { font-size: 22px; color: var(--accent); margin-top: 1px; }
+.update-card.error .update-icon { color: var(--red); }
+.update-text { flex: 1; min-width: 0; }
+.update-title { font-weight: 600; font-size: 14px; }
+.update-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
+.update-close {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  padding: 2px 4px; border-radius: var(--r-xs); font-size: 13px;
+}
+.update-close:hover { color: var(--text); background: color-mix(in srgb, #fff 8%, transparent); }
+.update-progress {
+  height: 6px; border-radius: var(--r-pill); overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.update-bar { height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .3s var(--ease-out); }
+.update-progress.indeterminate .update-bar { animation: update-pulse 1.2s ease-in-out infinite; }
+@keyframes update-pulse { 50% { opacity: .45; } }
+.update-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.update-status-err { color: var(--red); }
+
 /* ---------- Ingresso delle viste ---------- */
 #config-view.active .config-wrap,
 #settings-view.active .settings-wrap { animation: lg-rise .55s var(--ease-spring); }

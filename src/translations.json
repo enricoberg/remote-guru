@@ -4246,5 +4246,125 @@
     "fr": "Erreur de lecture de la config SSH : {error}",
     "de": "Fehler beim Lesen der SSH-Config: {error}",
     "pt": "Erro ao ler a config SSH: {error}"
+  },
+  "settings_updates_label": {
+    "it": "Aggiornamenti",
+    "en": "Updates",
+    "es": "Actualizaciones",
+    "fr": "Mises à jour",
+    "de": "Aktualisierungen",
+    "pt": "Atualizações"
+  },
+  "update_current_version": {
+    "it": "Versione installata: {version}",
+    "en": "Installed version: {version}",
+    "es": "Versión instalada: {version}",
+    "fr": "Version installée : {version}",
+    "de": "Installierte Version: {version}",
+    "pt": "Versão instalada: {version}"
+  },
+  "update_btn_check": {
+    "it": "Controlla aggiornamenti",
+    "en": "Check for updates",
+    "es": "Buscar actualizaciones",
+    "fr": "Rechercher des mises à jour",
+    "de": "Nach Updates suchen",
+    "pt": "Verificar atualizações"
+  },
+  "update_btn_install": {
+    "it": "Aggiorna ora",
+    "en": "Update now",
+    "es": "Actualizar ahora",
+    "fr": "Mettre à jour",
+    "de": "Jetzt aktualisieren",
+    "pt": "Atualizar agora"
+  },
+  "update_btn_retry": {
+    "it": "Riprova",
+    "en": "Retry",
+    "es": "Reintentar",
+    "fr": "Réessayer",
+    "de": "Erneut versuchen",
+    "pt": "Tentar novamente"
+  },
+  "update_btn_notes": {
+    "it": "Novità",
+    "en": "What's new",
+    "es": "Novedades",
+    "fr": "Nouveautés",
+    "de": "Neuigkeiten",
+    "pt": "Novidades"
+  },
+  "update_btn_later": {
+    "it": "Più tardi",
+    "en": "Later",
+    "es": "Más tarde",
+    "fr": "Plus tard",
+    "de": "Später",
+    "pt": "Mais tarde"
+  },
+  "update_available_title": {
+    "it": "Nuova versione {version} disponibile",
+    "en": "Version {version} is available",
+    "es": "Nueva versión {version} disponible",
+    "fr": "Nouvelle version {version} disponible",
+    "de": "Version {version} ist verfügbar",
+    "pt": "Nova versão {version} disponível"
+  },
+  "update_checking": {
+    "it": "Controllo in corso…",
+    "en": "Checking…",
+    "es": "Comprobando…",
+    "fr": "Vérification…",
+    "de": "Wird geprüft…",
+    "pt": "Verificando…"
+  },
+  "update_none": {
+    "it": "Hai già l'ultima versione",
+    "en": "You're on the latest version",
+    "es": "Ya tienes la última versión",
+    "fr": "Vous avez la dernière version",
+    "de": "Sie haben die neueste Version",
+    "pt": "Você já tem a versão mais recente"
+  },
+  "update_downloading": {
+    "it": "Download in corso… {percent}%",
+    "en": "Downloading… {percent}%",
+    "es": "Descargando… {percent}%",
+    "fr": "Téléchargement… {percent} %",
+    "de": "Wird heruntergeladen… {percent} %",
+    "pt": "Baixando… {percent}%"
+  },
+  "update_installing": {
+    "it": "Installazione in corso, l'app si riavvierà…",
+    "en": "Installing, the app will restart…",
+    "es": "Instalando, la aplicación se reiniciará…",
+    "fr": "Installation en cours, l'application va redémarrer…",
+    "de": "Wird installiert, die App wird neu gestartet…",
+    "pt": "Instalando, o aplicativo será reiniciado…"
+  },
+  "update_error": {
+    "it": "Aggiornamento non riuscito: {error}",
+    "en": "Update failed: {error}",
+    "es": "Error en la actualización: {error}",
+    "fr": "Échec de la mise à jour : {error}",
+    "de": "Aktualisierung fehlgeschlagen: {error}",
+    "pt": "Falha na atualização: {error}"
+  },
+  "update_disabled": {
+    "it": "Gli aggiornamenti sono disponibili solo nell'app installata",
+    "en": "Updates are only available in the installed app",
+    "es": "Las actualizaciones solo están disponibles en la aplicación instalada",
+    "fr": "Les mises à jour ne sont disponibles que dans l'application installée",
+    "de": "Updates sind nur in der installierten App verfügbar",
+    "pt": "As atualizações só estão disponíveis no aplicativo instalado"
+  },
+  "update_confirm_sessions": {
+    "it": "Per installare l'aggiornamento l'app verrà chiusa e riaperta: le sessioni aperte ({count}) verranno chiuse. Continuare?",
+    "en": "To install the update the app will close and reopen: the open sessions ({count}) will be closed. Continue?",
+    "es": "Para instalar la actualización la aplicación se cerrará y se volverá a abrir: las sesiones abiertas ({count}) se cerrarán. ¿Continuar?",
+    "fr": "Pour installer la mise à jour, l'application va se fermer puis se rouvrir : les sessions ouvertes ({count}) seront fermées. Continuer ?",
+    "de": "Zur Installation des Updates wird die App geschlossen und wieder geöffnet: Die offenen Sitzungen ({count}) werden beendet. Fortfahren?",
+    "pt": "Para instalar a atualização, o aplicativo será fechado e reaberto: as sessões abertas ({count}) serão encerradas. Continuar?"
   }
 }

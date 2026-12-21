@@ -1,9 +1,19 @@
 name: Build & Release
 
+# Parte quando pubblichi una release dall'interfaccia di GitHub (tag vX.Y.Z,
+# es. v1.2.0): costruisce gli installer della versione full e della Lite e li
+# allega alla release, insieme ai file latest*.yml / lite*.yml che l'app legge
+# per proporre l'aggiornamento (src/updater.js).
+#
+# La versione dell'app è presa dal tag: non serve cambiarla nel package.json.
+# Il tag deve puntare a un commit che contiene questo workflow.
+#
+# Avvio manuale (workflow_dispatch): build di prova, nessuna release toccata;
+# gli installer si scaricano dagli artifact del run.
+
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -11,16 +21,16 @@ permissions:
 
 jobs:
   build:
+    name: ${{ matrix.platform }} (${{ matrix.edition }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: mac
-          - os: windows-latest
-            platform: win
-          - os: ubuntu-latest
-            platform: linux
+          - { os: macos-latest, platform: mac, edition: full }      # Apple Silicon
+          - { os: windows-latest, platform: win, edition: full }
+          - { os: ubuntu-latest, platform: linux, edition: full }
+          - { os: macos-latest, platform: mac, edition: lite }
+          - { os: windows-latest, platform: win, edition: lite }
 
     runs-on: ${{ matrix.os }}
 
@@ -35,34 +45,51 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build installer (${{ matrix.platform }})
-        run: npx electron-builder --${{ matrix.platform }} --publish never
+      - name: Set version from the release tag
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Il tag '$TAG' non e' una versione valida: usa vX.Y.Z (es. v1.2.0)"
+            exit 1
+          fi
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build installer
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          CONFIG=""
+          if [ "${{ matrix.edition }}" = "lite" ]; then CONFIG="--config electron-builder.lite.js"; fi
+          npx electron-builder --${{ matrix.platform }} $CONFIG --publish never
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd dist
+          shopt -s nullglob
+          # prima gli installer, poi i .yml: quando l'app trova il .yml,
+          # i file che descrive sono gia' scaricabili
+          gh release upload "$TAG" *.dmg *.zip *.exe *.AppImage *.blockmap --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" latest*.yml lite*.yml --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: Upload artifacts
+      - name: Upload artifacts (test build)
+        if: github.event_name != 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: remote-guru-${{ matrix.platform }}
+          name: remote-guru-${{ matrix.platform }}-${{ matrix.edition }}
           path: |
             dist/*.dmg
+            dist/*.zip
             dist/*.exe
             dist/*.AppImage
+            dist/*.yml
           if-no-files-found: error
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/**/*
-          generate_release_notes: true

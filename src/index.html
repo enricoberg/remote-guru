@@ -19,6 +19,24 @@
     <span class="net-banner-text"></span>
   </div>
 
+  <!-- notifica di aggiornamento disponibile (vedi setupUpdates in renderer.js):
+       riquadro in basso a destra, visibile in tutte le viste -->
+  <div id="update-card" class="update-card hidden" role="status" aria-live="polite">
+    <div class="update-head">
+      <i class="update-icon fa-solid fa-circle-arrow-up"></i>
+      <div class="update-text">
+        <div class="update-title"></div>
+        <div class="update-sub"></div>
+      </div>
+      <button class="update-close" type="button"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="update-progress hidden"><div class="update-bar"></div></div>
+    <div class="update-actions">
+      <button class="btn btn-sm update-notes" type="button"></button>
+      <button class="btn btn-primary btn-sm update-install" type="button"></button>
+    </div>
+  </div>
+
   <!-- ============ VISTA CONFIGURAZIONE ============ -->
   <div id="config-view" class="view active">
     <div class="config-wrap">
@@ -195,6 +213,18 @@
             <button id="btn-import" class="btn"><i class="fa-solid fa-upload"></i> Importa configurazione</button>
             <button id="btn-import-ssh" class="btn"><i class="fa-solid fa-terminal"></i> Importa da config SSH</button>
             <button id="btn-export" class="btn"><i class="fa-solid fa-download"></i> Esporta configurazione</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card" id="settings-card-updates">
+        <div class="settings-row">
+          <label id="updates-label">Aggiornamenti</label>
+          <p class="settings-hint" id="update-version"></p>
+          <p class="settings-hint" id="update-status"></p>
+          <div class="settings-actions">
+            <button id="btn-update-check" class="btn"><i class="fa-solid fa-rotate"></i> Controlla aggiornamenti</button>
+            <button id="btn-update-install" class="btn btn-primary hidden"><i class="fa-solid fa-circle-arrow-up"></i> Aggiorna ora</button>
           </div>
         </div>
       </div>

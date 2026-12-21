@@ -7,6 +7,7 @@ const os = require('os');
 const crypto = require('crypto');
 const ssh = require('./ssh');
 const transfers = require('./transfers');
+const updater = require('./updater');
 const createEdition = require('./edition');
 const { parseSshConfig } = require('./ssh-config');
 
@@ -112,6 +113,8 @@ app.whenReady().then(() => {
       version: app.getVersion(),
     });
   }
+  // aggiornamenti da GitHub Releases (solo nell'app pacchettizzata)
+  updater.init({ emit: send });
   buildAppMenu();
   createWindow();
   app.on('activate', () => {
@@ -537,6 +540,12 @@ ipcMain.handle('claude:saveChat', (_e, { serverKey, chat }) => claude.saveChat(s
 ipcMain.handle('claude:deleteChat', (_e, { serverKey, chatId }) => claude.deleteChat(serverKey, chatId));
 
 ipcMain.handle('shell:openExternal', (_e, url) => shell.openExternal(url));
+
+// --- Aggiornamenti ------------------------------------------------------------
+
+ipcMain.handle('update:state', () => updater.getState());
+ipcMain.handle('update:check', () => updater.check(true));
+ipcMain.handle('update:install', () => updater.install());
 
 // --- Edizione ---------------------------------------------------------------
 

@@ -8106,6 +8106,108 @@ function updateNetBanner() {
     : i18n.t('net_restoring', { count: lost });
 }
 
+// ============================================================================
+// AGGIORNAMENTI DELL'APP
+// ============================================================================
+// Il main controlla le release su GitHub (src/updater.js) e invia lo stato.
+// Qui: riquadro di notifica in basso a destra + sezione nelle impostazioni.
+
+let updState = null;
+// versione per cui l'utente ha scelto "Più tardi": il riquadro non ricompare
+// fino al prossimo avvio (o finché non si controlla a mano dalle impostazioni)
+let updDismissed = null;
+// l'utente ha avviato l'installazione: gli errori vanno mostrati nel riquadro
+let updInstallTried = false;
+
+function setupUpdates() {
+  if (!window.api.updateState) return;
+  const card = $('#update-card');
+  card.querySelector('.update-close').addEventListener('click', () => {
+    if (updState && updState.available) updDismissed = updState.available.version;
+    renderUpdateUI();
+  });
+  card.querySelector('.update-notes').addEventListener('click', () => {
+    if (updState && updState.available && updState.available.url) {
+      window.api.openExternal(updState.available.url);
+    }
+  });
+  card.querySelector('.update-install').addEventListener('click', startUpdateInstall);
+  $('#btn-update-install').addEventListener('click', startUpdateInstall);
+  $('#btn-update-check').addEventListener('click', async () => {
+    updDismissed = null;
+    updInstallTried = false;
+    renderUpdate(await window.api.updateCheck());
+  });
+  window.api.onUpdateState(renderUpdate);
+  window.api.updateState().then(renderUpdate);
+}
+
+function renderUpdate(s) {
+  updState = s;
+  renderUpdateUI();
+}
+
+async function startUpdateInstall() {
+  if (!updState || !updState.available) return;
+  // l'app si chiude e si riapre: le sessioni SSH aperte vengono chiuse
+  if (tabs.size && !confirm(i18n.t('update_confirm_sessions', { count: tabs.size }))) return;
+  updInstallTried = true;
+  updDismissed = null;
+  renderUpdate(await window.api.updateInstall());
+}
+
+function renderUpdateUI() {
+  const s = updState;
+  const card = $('#update-card');
+  if (!card) return;
+  const status = s ? s.status : 'idle';
+  const avail = s && s.available;
+  const busy = status === 'downloading' || status === 'installing';
+
+  // --- impostazioni ---
+  $('#update-version').textContent = s ? i18n.t('update_current_version', { version: s.current }) : '';
+  const statusText = {
+    disabled: i18n.t('update_disabled'),
+    checking: i18n.t('update_checking'),
+    none: i18n.t('update_none'),
+    available: avail ? i18n.t('update_available_title', { version: avail.version }) : '',
+    downloading: i18n.t('update_downloading', { percent: (s && s.progress) || 0 }),
+    installing: i18n.t('update_installing'),
+    error: i18n.t('update_error', { error: (s && s.error) || '' }),
+  }[status] || '';
+  const statusEl = $('#update-status');
+  statusEl.textContent = statusText;
+  statusEl.classList.toggle('hidden', !statusText);
+  statusEl.classList.toggle('update-status-err', status === 'error');
+  $('#btn-update-check').disabled = !s || status === 'disabled' || status === 'checking' || busy;
+  $('#btn-update-install').classList.toggle('hidden', !(avail && (status === 'available' || status === 'error')));
+  $('#btn-update-install').disabled = busy;
+
+  // --- riquadro di notifica ---
+  const showError = status === 'error' && updInstallTried;
+  const visible = !!avail && (busy || showError || (status === 'available' && updDismissed !== avail.version));
+  card.classList.toggle('hidden', !visible);
+  if (!visible) return;
+  card.classList.toggle('error', showError);
+  card.querySelector('.update-title').textContent = i18n.t('update_available_title', { version: avail.version });
+  card.querySelector('.update-sub').textContent = status === 'downloading'
+    ? i18n.t('update_downloading', { percent: s.progress || 0 })
+    : status === 'installing'
+      ? i18n.t('update_installing')
+      : showError
+        ? i18n.t('update_error', { error: s.error || '' })
+        : i18n.t('update_current_version', { version: s.current });
+  const progress = card.querySelector('.update-progress');
+  progress.classList.toggle('hidden', !busy);
+  progress.classList.toggle('indeterminate', status === 'installing');
+  card.querySelector('.update-bar').style.width = `${status === 'installing' ? 100 : (s.progress || 0)}%`;
+  const installBtn = card.querySelector('.update-install');
+  installBtn.disabled = busy;
+  installBtn.textContent = i18n.t(showError ? 'update_btn_retry' : 'update_btn_install');
+  card.querySelector('.update-notes').classList.toggle('hidden', !avail.url);
+  card.querySelector('.update-close').classList.toggle('hidden', busy);
+}
+
 function setupNetworkWatch() {
   window.addEventListener('offline', () => {
     updateNetBanner();
@@ -8379,6 +8481,20 @@ function applyUITexts() {
   const scReset = $('#btn-shortcuts-reset');
   if (scReset) scReset.innerHTML = `<i class="fa-solid fa-rotate-left"></i> ${i18n.t('shortcut_reset')}`;
   renderShortcutsSettings(); // etichette e nomi dei tasti nella nuova lingua
+
+  // aggiornamenti: titolo e pulsanti fissi, il resto dipende dallo stato
+  const updLabel = $('#updates-label');
+  if (updLabel) updLabel.textContent = i18n.t('settings_updates_label');
+  const updCheckBtn = $('#btn-update-check');
+  if (updCheckBtn) updCheckBtn.innerHTML = `<i class="fa-solid fa-rotate"></i> ${i18n.t('update_btn_check')}`;
+  const updInstallBtn = $('#btn-update-install');
+  if (updInstallBtn) updInstallBtn.innerHTML = `<i class="fa-solid fa-circle-arrow-up"></i> ${i18n.t('update_btn_install')}`;
+  const updCard = $('#update-card');
+  if (updCard) {
+    updCard.querySelector('.update-close').title = i18n.t('update_btn_later');
+    updCard.querySelector('.update-notes').textContent = i18n.t('update_btn_notes');
+  }
+  renderUpdateUI();
 
   const backBtn = $('#btn-settings-back');
   if (backBtn) backBtn.innerHTML = `<i class="fa-solid fa-arrow-left"></i> ${i18n.t('settings_title')}`;
@@ -8895,6 +9011,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   setupTooltips();
   // rilevamento caduta linea + ripristino automatico delle sessioni
   setupNetworkWatch();
+  // notifica di aggiornamento disponibile + sezione nelle impostazioni
+  setupUpdates();
 
   // scorciatoie da tastiera: carica le associazioni salvate e disegna l'elenco
   setupShortcuts();

@@ -26,18 +26,55 @@
     "asarUnpack": [
       "node_modules/@anthropic-ai/claude-agent-sdk-*/**"
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "enricoberg",
+        "repo": "remote-guru"
+      }
+    ],
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
       "category": "public.app-category.developer-tools",
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "artifactName": "remote-guru.${ext}"
     },
     "win": {
-      "target": "nsis",
-      "icon": "icon.png"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "remote-guru.${ext}"
     },
     "linux": {
-      "target": "AppImage",
-      "icon": "icon.png"
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "remote-guru.${ext}"
     }
   },
   "author": "",
@@ -50,6 +87,7 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.316",
     "@fortawesome/fontawesome-free": "^6.7.2",
     "codemirror": "^5.65.21",
+    "electron-updater": "^6.8.11",
     "ssh2": "^1.15.0",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0",

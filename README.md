@@ -65,6 +65,35 @@ npm run start
 npm run dist:mac
 ```
 
+## Releases and updates
+
+Publish a release from the GitHub web interface with a tag in the form `vX.Y.Z`
+(for example `v1.2.0`). The **Build & Release** workflow
+(`.github/workflows/release.yml`) then builds the installers for the full
+edition (macOS Apple Silicon, Windows x64, Linux AppImage) and the Lite edition
+(macOS, Windows). It attaches them to the release, together with the
+`latest*.yml` / `lite*.yml` files the app reads. The app version comes from
+the tag, so there is no need to edit `package.json`. The build takes about ten
+minutes. Until it finishes, the apps simply don't see the new version yet.
+
+The installed app checks for a newer release shortly after it starts and then
+every 4 hours. You can also check by hand in Settings → Updates. When a newer
+release is found, a notice offers **Update now**. That button downloads the
+update, replaces the current version and restarts the app. Each edition only
+updates to itself: the Lite edition uses the `lite` channel. Pre-releases are
+ignored.
+
+How the update is installed depends on the platform (`src/updater.js`):
+
+- **Windows / Linux:** `electron-updater` installs the update (silent NSIS
+  install, or AppImage replacement).
+- **macOS:** the app is not signed with an Apple certificate, and the standard
+  updater (Squirrel.Mac) requires that signature. So the app downloads the
+  release `.zip` and verifies its sha512. After the app quits, a script swaps
+  the `.app` bundle and reopens it. The app must be in a folder the user can
+  write to, such as `/Applications`. It cannot update itself when it runs from
+  the `.dmg`.
+
 ## Features
 
 - **Configuration page** on startup: add / edit / delete connections, or pick one
@@ -205,6 +234,8 @@ plain text, so `servers.json` is excluded from version control (`.gitignore`).
   sensitive-path rules.
 - `src/transfers.js` — file transfer queue (downloads, uploads and server →
   server copies), with progress, pause/resume and state persisted to disk.
+- `src/updater.js` — app updates from GitHub Releases (check, download,
+  install; see *Releases and updates*).
 - `src/index.html` / `src/styles.css` / `src/renderer.js` — the interface (config,
   tabs, terminal).
 
