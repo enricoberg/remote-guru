@@ -71,6 +71,15 @@ npm run dist:mac
   to connect. Connections are stored in `servers.json`.
 - **Two authentication modes** per server: password or PEM file (in PEM mode the
   password field is used as the key's optional passphrase).
+- **SSH bridge (jump host)**: in the server form, *SSH bridge* picks another saved
+  server to connect through (like `ssh -J`), using that server's own credentials.
+  Bridges can be chained (a bridge can have a bridge of its own, up to 5 hops);
+  the bridge needs TCP forwarding enabled (`AllowTcpForwarding`). Terminal, file
+  browser, transfers and panels work exactly as on a direct connection, and if
+  the bridge drops the session drops too and can be reopened as usual. Available
+  in the Lite edition as well. Each server in `servers.json` now has a stable `id`
+  (added automatically to files from earlier versions) and, when it uses a bridge,
+  a `jumpVia` field holding the bridge's `id`.
 - **Browser-style tabs**: several connections open at the same time.
 - **Split view**: drag a tab into the terminal area to place two sessions
   side by side; the central divider is resizable.

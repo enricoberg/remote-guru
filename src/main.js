@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const ssh = require('./ssh');
 const transfers = require('./transfers');
 const createEdition = require('./edition');
@@ -124,14 +125,39 @@ app.on('window-all-closed', () => {
 
 // --- Gestione servers.json --------------------------------------------------
 
+/**
+ * Garantisce a ogni server un `id` stabile e univoco (usato dal ponte SSH,
+ * `jumpVia`, per riferirsi a un altro server). I servers.json delle versioni
+ * precedenti non hanno gli id: vengono aggiunti qui, lasciando intatto il resto.
+ * Modifica `list` sul posto; ritorna true se ha cambiato qualcosa.
+ */
+function ensureServerIds(list) {
+  const seen = new Set();
+  let changed = false;
+  for (const s of list) {
+    if (!s || typeof s !== 'object') continue;
+    if (typeof s.id !== 'string' || !s.id || seen.has(s.id)) {
+      s.id = crypto.randomUUID();
+      changed = true;
+    }
+    seen.add(s.id);
+  }
+  return changed;
+}
+
 function readServers() {
+  let data;
   try {
-    const raw = fs.readFileSync(SERVERS_FILE, 'utf8');
-    const data = JSON.parse(raw || '[]');
-    return Array.isArray(data) ? data : [];
+    data = JSON.parse(fs.readFileSync(SERVERS_FILE, 'utf8') || '[]');
   } catch (e) {
     return [];
   }
+  if (!Array.isArray(data)) return [];
+  // file di una versione precedente (senza id): li si aggiunge e si salva
+  if (ensureServerIds(data)) {
+    try { writeServers(data); } catch (_) { /* resta valido in memoria */ }
+  }
+  return data;
 }
 
 function writeServers(list) {
@@ -140,9 +166,13 @@ function writeServers(list) {
 
 ipcMain.handle('servers:list', () => readServers());
 
+// ritorna gli id (nell'ordine dell'elenco), così il renderer recupera quelli
+// eventualmente assegnati qui
 ipcMain.handle('servers:save', (_e, list) => {
+  if (!Array.isArray(list)) throw new Error('Elenco server non valido.');
+  ensureServerIds(list);
   writeServers(list);
-  return true;
+  return list.map((s) => (s && s.id) || null);
 });
 
 ipcMain.handle('servers:export', async () => {
@@ -165,6 +195,8 @@ ipcMain.handle('servers:import', async () => {
   if (res.canceled || !res.filePaths.length) return null;
   const data = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
   if (!Array.isArray(data)) throw new Error('Il file non contiene un elenco di server valido.');
+  // file esportati da versioni precedenti (o dall'app mobile): senza id
+  ensureServerIds(data);
   return data;
 });
 
@@ -179,7 +211,40 @@ ipcMain.handle('dialog:pickPem', async () => {
 
 // --- SSH --------------------------------------------------------------------
 
-ipcMain.handle('ssh:connect', async (_e, server) => {
+// massimo numero di ponti in catena (A -> B -> ... -> server)
+const MAX_JUMP_HOPS = 5;
+
+/**
+ * Ponte SSH (jump host): se il server ha `jumpVia` (id di un altro server
+ * salvato), ritorna una copia del server con `jumpChain`, l'elenco dei ponti
+ * da attraversare in ordine (il primo è quello raggiungibile direttamente).
+ * I ponti si leggono da servers.json, con le loro credenziali; un ponte può
+ * avere a sua volta un ponte. Server senza `jumpVia`: invariato.
+ */
+function withJumpChain(server) {
+  const { jumpChain: _ignored, ...target } = server || {};
+  if (!target.jumpVia) return target;
+  if (!EDITION.has('ssh.jump')) throw new Error(LITE_DISABLED_MSG);
+
+  const list = readServers();
+  const chain = [];
+  const seen = new Set(target.id ? [target.id] : []);
+  let ref = target.jumpVia;
+  while (ref) {
+    const hop = list.find((s) => s && s.id === ref);
+    if (!hop) throw new Error('Ponte SSH non trovato: è stato eliminato? Controlla la configurazione del server.');
+    if (seen.has(hop.id)) throw new Error('Ponte SSH non valido: la catena di ponti forma un ciclo.');
+    if (chain.length >= MAX_JUMP_HOPS) throw new Error(`Ponte SSH non valido: più di ${MAX_JUMP_HOPS} ponti in catena.`);
+    seen.add(hop.id);
+    const { jumpVia, jumpChain, ...plain } = hop;
+    chain.unshift(plain);
+    ref = jumpVia;
+  }
+  return { ...target, jumpChain: chain };
+}
+
+ipcMain.handle('ssh:connect', async (_e, rawServer) => {
+  const server = withJumpChain(rawServer);
   const onData = (id, data) => send('ssh:data', { id, data });
   const onCwd = (id, cwd) => send('ssh:cwd', { id, cwd });
   const onSty = (id, sty) => send('ssh:sty', { id, sty });

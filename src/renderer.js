@@ -52,8 +52,72 @@ const el = (tag, cls) => {
 // ============================================================================
 
 async function loadServers() {
+  // il main aggiunge gli id mancanti (servers.json delle versioni precedenti)
   servers = await window.api.listServers();
   renderServerList();
+}
+
+/**
+ * Salva l'elenco su servers.json. Il main assegna un id ai server che ne sono
+ * privi e li restituisce: si riportano qui, così l'elenco in memoria resta
+ * allineato al file (gli id servono ai riferimenti del ponte SSH).
+ */
+async function persistServers() {
+  const ids = await window.api.saveServers(servers);
+  if (Array.isArray(ids)) {
+    ids.forEach((id, i) => { if (id && servers[i] && !servers[i].id) servers[i].id = id; });
+  }
+}
+
+/** Id univoco per un nuovo server (riferito da `jumpVia` di altri server). */
+function newServerId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  return 'srv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+/** Server salvato con l'id indicato (o undefined). */
+const serverById = (id) => (id ? servers.find((s) => s.id === id) : undefined);
+
+/**
+ * Ponti selezionabili per il server `selfId`: tutti gli altri server, esclusi
+ * quelli che passano già (direttamente o in catena) da `selfId`, che
+ * formerebbero un ciclo.
+ */
+function jumpCandidates(selfId) {
+  const leadsTo = (s) => {
+    const seen = new Set();
+    for (let cur = s; cur && cur.jumpVia && !seen.has(cur.id); cur = serverById(cur.jumpVia)) {
+      seen.add(cur.id);
+      if (cur.jumpVia === selfId) return true;
+    }
+    return false;
+  };
+  return servers.filter((s) => s.id && s.id !== selfId && !(selfId && leadsTo(s)));
+}
+
+/** Riempie la tendina del ponte SSH nel form, selezionando `current`. */
+function fillJumpSelect(selfId, current) {
+  const select = $('#server-form').jumpVia;
+  select.innerHTML = '';
+  const none = el('option');
+  none.value = '';
+  none.textContent = i18n.t('form_jump_none');
+  select.appendChild(none);
+  const byLabel = (a, b) => serverLabel(a).localeCompare(serverLabel(b), undefined, { sensitivity: 'base' });
+  jumpCandidates(selfId).sort(byLabel).forEach((s) => {
+    const opt = el('option');
+    opt.value = s.id;
+    opt.textContent = `${serverLabel(s)} (${s.username}@${s.host}:${s.port || 22})`;
+    select.appendChild(opt);
+  });
+  // riferimento a un server che non c'è più: lo si mostra, invece di perderlo in silenzio
+  if (current && !serverById(current)) {
+    const missing = el('option');
+    missing.value = current;
+    missing.textContent = i18n.t('form_jump_missing');
+    select.appendChild(missing);
+  }
+  select.value = current || '';
 }
 
 /** Esporta l'elenco server su un file JSON scelto dall'utente. */
@@ -73,7 +137,7 @@ async function importServers() {
     if (!imported) return; // annullato
     if (!confirm(i18n.t('import_confirm', { count: imported.length }))) return;
     servers = imported;
-    await window.api.saveServers(servers);
+    await persistServers();
     selectedIndex = -1;
     renderServerList();
     $('#server-form').classList.add('hidden');
@@ -144,6 +208,10 @@ function makeServerLi(s, i) {
   nick.textContent = serverLabel(s);
   const sub = el('div', 'li-sub');
   sub.textContent = `${s.username}@${s.host}:${s.port || 22} · ${s.usePem ? 'PEM' : 'password'}`;
+  if (s.jumpVia && feature('ssh.jump')) {
+    const jump = serverById(s.jumpVia);
+    sub.textContent += ' · ' + i18n.t('server_via_jump', { name: jump ? serverLabel(jump) : '?' });
+  }
   li.appendChild(nick);
   li.appendChild(sub);
   li.addEventListener('click', () => selectServer(i));
@@ -211,7 +279,7 @@ async function onDropOnServer(from, to) {
   const name = uniqueGroupName('Nuovo gruppo');
   servers[from].group = name;
   servers[to].group = name;
-  await window.api.saveServers(servers);
+  await persistServers();
   renderServerList();
   const title = document.querySelector(`.server-group[data-group="${cssEscape(name)}"] .sg-name`);
   if (title) renameGroup(name, title);
@@ -222,7 +290,7 @@ async function assignGroup(index, groupName) {
   const g = (groupName || '').trim();
   if (g) servers[index].group = g;
   else delete servers[index].group;
-  await window.api.saveServers(servers);
+  await persistServers();
   renderServerList();
 }
 
@@ -258,7 +326,7 @@ function renameGroup(oldName, titleEl) {
       const newName = uniqueGroupName(val);
       servers.forEach((s) => { if ((s.group || '').trim() === oldName) s.group = newName; });
       if (isGroupCollapsed(oldName)) { setGroupCollapsed(oldName, false); setGroupCollapsed(newName, true); }
-      await window.api.saveServers(servers);
+      await persistServers();
     }
     renderServerList();
   };
@@ -320,6 +388,7 @@ function blankServer() {
   return {
     nickname: '', name: '', host: '', port: 22,
     username: '', usePem: true, pemPath: '', password: '', passphrase: '',
+    jumpVia: '',
   };
 }
 
@@ -352,6 +421,7 @@ function fillForm(s) {
   const mode = s.usePem ? 'pem' : 'password';
   form.querySelector(`input[name=authMode][value=${mode}]`).checked = true;
   applyAuthMode();
+  fillJumpSelect(s.id, s.jumpVia);
   // ripristina i campi password come nascosti
   form.querySelectorAll('.btn-eye').forEach((btn) => {
     form[btn.dataset.target].type = 'password';
@@ -370,7 +440,12 @@ function readForm() {
   const usePem = form.authMode.value === 'pem';
   const host = form.host.value.trim();
   const username = form.username.value.trim();
+  const current = selectedIndex >= 0 ? servers[selectedIndex] : null;
+  // ponte SSH: se la funzione non è disponibile nell'edizione, il valore
+  // salvato resta com'è (la sezione del form è nascosta)
+  const jumpVia = feature('ssh.jump') ? form.jumpVia.value : ((current && current.jumpVia) || '');
   return {
+    ...(current && current.id ? { id: current.id } : {}),
     nickname: form.nickname.value.trim() || `${username}@${host}`,
     name: `${username}@${host}`,
     host,
@@ -382,6 +457,8 @@ function readForm() {
     password: form.password.value || '',
     // passphrase della chiave, separata dalla password
     passphrase: form.passphrase.value || '',
+    // ponte SSH (jump host): id di un altro server salvato; assente = connessione diretta
+    ...(jumpVia ? { jumpVia } : {}),
   };
 }
 
@@ -389,11 +466,12 @@ async function saveServer(e) {
   e.preventDefault();
   const data = readForm();
   if (!data.host || !data.username) return toast(i18n.t('host_and_username_required'), true);
+  if (!data.id) data.id = newServerId();
   if (selectedIndex >= 0) {
     if (servers[selectedIndex].group) data.group = servers[selectedIndex].group; // preserva il gruppo
     servers[selectedIndex] = data;
   } else { servers.push(data); selectedIndex = servers.length - 1; }
-  await window.api.saveServers(servers);
+  await persistServers();
   renderServerList();
   toast(i18n.t('config_saved'));
 }
@@ -401,10 +479,17 @@ async function saveServer(e) {
 async function deleteServer() {
   if (selectedIndex < 0) return;
   const s = servers[selectedIndex];
-  if (!confirm(i18n.t('confirm_delete_server', { nickname: s.nickname }))) return;
+  // server usati come ponte da altri: lo si dice, e quei server tornano a
+  // collegarsi direttamente (un riferimento a un server eliminato non serve)
+  const dependents = s.id ? servers.filter((o) => o !== s && o.jumpVia === s.id) : [];
+  const msg = dependents.length
+    ? i18n.t('confirm_delete_jump_server', { nickname: s.nickname, servers: dependents.map(serverLabel).join(', ') })
+    : i18n.t('confirm_delete_server', { nickname: s.nickname });
+  if (!confirm(msg)) return;
+  dependents.forEach((o) => { delete o.jumpVia; });
   servers.splice(selectedIndex, 1);
   selectedIndex = -1;
-  await window.api.saveServers(servers);
+  await persistServers();
   renderServerList();
   $('#server-form').classList.add('hidden');
   $('#form-empty').classList.remove('hidden');
@@ -7972,6 +8057,14 @@ function applyUITexts() {
     // Update password hint
     const hint = form.querySelector('small.hint');
     if (hint) hint.textContent = i18n.t('form_password_hint');
+
+    // Ponte SSH
+    const jumpLabel = form.querySelector('#jump-label');
+    if (jumpLabel) jumpLabel.textContent = i18n.t('form_jump_label');
+    const jumpHint = form.querySelector('#jump-hint');
+    if (jumpHint) jumpHint.textContent = i18n.t('form_jump_hint');
+    const jumpNone = form.jumpVia && form.jumpVia.querySelector('option[value=""]');
+    if (jumpNone) jumpNone.textContent = i18n.t('form_jump_none');
   }
 
   // Settings view
@@ -8515,6 +8608,8 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // edizione lite: titolo della finestra
   if (EDITION.isLite) document.title = 'Remote Guru Lite';
+  // ponte SSH: sezione del form presente solo se l'edizione lo prevede
+  if (!feature('ssh.jump')) $('#field-jump').classList.add('hidden');
 
   loadServers();
 

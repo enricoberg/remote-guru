@@ -22,6 +22,48 @@ const ARCHIVE_FORMATS = [
   { re: /\.xz$/i, kind: 'single', dec: 'xz -dc', tool: 'xz' },
 ];
 
+/** Nome leggibile di un server, per i messaggi di errore. */
+function serverLabel(server) {
+  return server.nickname || `${server.username}@${server.host}`;
+}
+
+/**
+ * Configurazione ssh2 di un server (destinazione o ponte): host, credenziali
+ * (password o chiave PEM) e keepalive.
+ * @throws se il file PEM non si legge
+ */
+function buildConnConfig(server) {
+  const connConfig = {
+    host: server.host,
+    port: server.port || 22,
+    username: server.username,
+    readyTimeout: 20000,
+    // Keepalive applicativo: senza, un cavo staccato o un wi-fi che cade
+    // lasciano il socket TCP aperto a tempo indefinito e la sessione sembra
+    // viva pur non rispondendo più (nessun evento, nessun errore: l'app si
+    // "blocca"). Con questi valori la caduta emerge entro ~30 secondi come
+    // errore sul client, che qui diventa una chiusura di sessione.
+    keepaliveInterval: 10000,
+    keepaliveCountMax: 3,
+  };
+
+  if (server.usePem) {
+    let pem;
+    try {
+      pem = fs.readFileSync(server.pemPath);
+    } catch (e) {
+      throw new Error('Impossibile leggere il file PEM: ' + e.message);
+    }
+    connConfig.privateKey = pem;
+    // passphrase dedicata; per retro-compatibilità accetta anche il vecchio campo password
+    const passphrase = server.passphrase || server.password;
+    if (passphrase) connConfig.passphrase = passphrase;
+  } else {
+    connConfig.password = server.password || '';
+  }
+  return connConfig;
+}
+
 /**
  * Gestisce tutte le sessioni SSH attive.
  * Ogni sessione = 1 connessione ssh2 + 1 shell PTY (canale principale del terminale)
@@ -87,39 +129,35 @@ class SshManager {
     return new Promise((resolve, reject) => {
       const client = new Client();
 
-      const connConfig = {
-        host: server.host,
-        port: server.port || 22,
-        username: server.username,
-        readyTimeout: 20000,
-        // Keepalive applicativo: senza, un cavo staccato o un wi-fi che cade
-        // lasciano il socket TCP aperto a tempo indefinito e la sessione sembra
-        // viva pur non rispondendo più (nessun evento, nessun errore: l'app si
-        // "blocca"). Con questi valori la caduta emerge entro ~30 secondi come
-        // errore sul client, che qui diventa una chiusura di sessione.
-        keepaliveInterval: 10000,
-        keepaliveCountMax: 3,
-      };
-
-      if (server.usePem) {
-        let pem;
-        try {
-          pem = fs.readFileSync(server.pemPath);
-        } catch (e) {
-          return reject(new Error('Impossibile leggere il file PEM: ' + e.message));
-        }
-        connConfig.privateKey = pem;
-        // passphrase dedicata; per retro-compatibilità accetta anche il vecchio campo password
-        const passphrase = server.passphrase || server.password;
-        if (passphrase) connConfig.passphrase = passphrase;
-      } else {
-        connConfig.password = server.password || '';
+      let connConfig;
+      try {
+        connConfig = buildConnConfig(server);
+      } catch (e) {
+        return reject(e);
       }
 
       /** @type {Session|null} */
       let session = null;
       let settled = false; // promise già risolta o rifiutata
       let closed = false;  // chiusura già notificata al renderer
+
+      // Ponte SSH (jump host): client dei ponti attraversati da questa sessione.
+      // Vivono e muoiono con lei: si chiudono a ogni uscita (`die`), e la
+      // caduta di un ponte fa cadere la sessione (che resta riapribile).
+      let hops = [];
+      let hopsClosed = false;
+      const endHops = () => {
+        hopsClosed = true;
+        for (const h of hops) { try { h.end(); } catch (_) {} }
+        hops = [];
+      };
+      const trackHop = (hopClient, label) => {
+        if (hopsClosed) throw new Error('Connessione annullata');
+        hops.push(hopClient);
+        // listener permanenti: un 'error' senza ascoltatori farebbe crollare il main
+        hopClient.on('error', (err) => die(new Error(`Ponte SSH "${label}": ${err.message}`)));
+        hopClient.on('close', () => die(new Error(`Ponte SSH "${label}": connessione chiusa`)));
+      };
 
       // `exit` sul canale arriva solo se è il server a dirci che la shell è
       // finita (`exit`, `logout`, kill del processo). Distingue una chiusura
@@ -133,6 +171,7 @@ class SshManager {
        * promise); dopo è una sessione caduta (notifica e diventa riapribile).
        */
       const die = (err) => {
+        endHops();
         if (!session) {
           if (!settled) {
             settled = true;
@@ -193,8 +232,66 @@ class SshManager {
       client.on('close', () => die());
       client.on('end', () => die());
 
-      client.connect(connConfig);
+      const chain = Array.isArray(server.jumpChain) ? server.jumpChain : [];
+      if (!chain.length) {
+        client.connect(connConfig);
+        return;
+      }
+      // attraverso i ponti: il server si raggiunge con un canale aperto dall'ultimo
+      this._dialThroughJumps(chain, server, trackHop)
+        .then((sock) => client.connect({ ...connConfig, sock }))
+        .catch((err) => die(err));
     });
+  }
+
+  /**
+   * Ponte SSH: si collega in ordine ai ponti di `chain` (il primo direttamente,
+   * ciascuno dei successivi attraverso il precedente) e ritorna un canale
+   * (`forwardOut`, l'equivalente di `ssh -J`) aperto dall'ultimo ponte verso
+   * `target`, da usare come socket della connessione al server.
+   * Ogni client creato passa subito da `track`, che lo registra per la chiusura
+   * anche se la catena fallisce a metà.
+   * @param {object[]} chain   voci di servers.json dei ponti
+   * @param {object} target    server di destinazione
+   * @param {(client:Client, label:string)=>void} track
+   * @returns {Promise<import('stream').Duplex>}
+   */
+  async _dialThroughJumps(chain, target, track) {
+    let sock = null;
+    for (let i = 0; i < chain.length; i++) {
+      const hop = chain[i];
+      const label = serverLabel(hop);
+      const hopClient = new Client();
+      track(hopClient, label);
+      await new Promise((resolve, reject) => {
+        const fail = (err) => reject(new Error(`Ponte SSH "${label}": ${err ? err.message : 'connessione chiusa'}`));
+        hopClient.once('ready', resolve);
+        hopClient.once('error', fail);
+        hopClient.once('close', () => fail());
+        let cfg;
+        try {
+          cfg = buildConnConfig(hop);
+        } catch (e) {
+          return fail(e);
+        }
+        if (sock) cfg.sock = sock;
+        hopClient.connect(cfg);
+      });
+      const next = chain[i + 1] || target;
+      const nextPort = next.port || 22;
+      sock = await new Promise((resolve, reject) => {
+        hopClient.forwardOut('127.0.0.1', 0, next.host, nextPort, (err, stream) => {
+          if (err) {
+            return reject(new Error(
+              `Il ponte SSH "${label}" non riesce a raggiungere ${next.host}:${nextPort} ` +
+              `(${err.message.replace(/[:\s]+$/, '')}; il ponte permette il port forwarding?)`
+            ));
+          }
+          resolve(stream);
+        });
+      });
+    }
+    return sock;
   }
 
   /**

@@ -4022,5 +4022,53 @@
     "fr": "La version Lite n'autorise pas ; & | $ ` ( ) < > \\ ! { } ni les guillemets non fermés",
     "de": "Die Lite-Version erlaubt keine ; & | $ ` ( ) < > \\ ! { } oder offene Anführungszeichen",
     "pt": "A versão Lite não permite ; & | $ ` ( ) < > \\ ! { } nem aspas não fechadas"
+  },
+  "form_jump_label": {
+    "it": "Ponte SSH (jump host)",
+    "en": "SSH bridge (jump host)",
+    "es": "Puente SSH (jump host)",
+    "fr": "Rebond SSH (jump host)",
+    "de": "SSH-Brücke (Jump-Host)",
+    "pt": "Ponte SSH (jump host)"
+  },
+  "form_jump_hint": {
+    "it": "Collegati passando da un altro server salvato, con le sue credenziali.",
+    "en": "Connect through another saved server, using its credentials.",
+    "es": "Conéctate a través de otro servidor guardado, con sus credenciales.",
+    "fr": "Se connecter en passant par un autre serveur enregistré, avec ses identifiants.",
+    "de": "Über einen anderen gespeicherten Server verbinden, mit dessen Zugangsdaten.",
+    "pt": "Conecte-se através de outro servidor salvo, com as credenciais dele."
+  },
+  "form_jump_none": {
+    "it": "Nessuno (connessione diretta)",
+    "en": "None (direct connection)",
+    "es": "Ninguno (conexión directa)",
+    "fr": "Aucun (connexion directe)",
+    "de": "Keine (direkte Verbindung)",
+    "pt": "Nenhum (conexão direta)"
+  },
+  "form_jump_missing": {
+    "it": "(server ponte non trovato)",
+    "en": "(bridge server not found)",
+    "es": "(servidor puente no encontrado)",
+    "fr": "(serveur de rebond introuvable)",
+    "de": "(Brückenserver nicht gefunden)",
+    "pt": "(servidor ponte não encontrado)"
+  },
+  "server_via_jump": {
+    "it": "via {name}",
+    "en": "via {name}",
+    "es": "vía {name}",
+    "fr": "via {name}",
+    "de": "über {name}",
+    "pt": "via {name}"
+  },
+  "confirm_delete_jump_server": {
+    "it": "Eliminare \"{nickname}\"?\n\nÈ usato come ponte SSH da: {servers}. Questi server torneranno a collegarsi direttamente.",
+    "en": "Delete \"{nickname}\"?\n\nIt is used as an SSH bridge by: {servers}. Those servers will go back to connecting directly.",
+    "es": "¿Eliminar \"{nickname}\"?\n\nSe usa como puente SSH en: {servers}. Esos servidores volverán a conectarse directamente.",
+    "fr": "Supprimer \"{nickname}\" ?\n\nIl sert de rebond SSH pour : {servers}. Ces serveurs se connecteront de nouveau directement.",
+    "de": "\"{nickname}\" löschen?\n\nEr wird als SSH-Brücke verwendet von: {servers}. Diese Server verbinden sich wieder direkt.",
+    "pt": "Excluir \"{nickname}\"?\n\nEle é usado como ponte SSH por: {servers}. Esses servidores voltarão a se conectar diretamente."
   }
 }

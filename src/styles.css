@@ -296,6 +296,12 @@ body.net-warn { --net-offset: 32px; }
   width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 6px;
   border: 1px solid var(--border); background: var(--bg2); color: var(--text); font-size: 14px;
 }
+.server-form select {
+  width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text);
+  font-size: 14px; outline: none; cursor: pointer;
+}
+.server-form select:focus { border-color: var(--accent); }
 .server-form .row { display: flex; gap: 12px; }
 .server-form .row .port { flex: 0 0 110px; }
 .server-form .row label { flex: 1; }

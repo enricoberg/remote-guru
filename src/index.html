@@ -104,6 +104,14 @@
               </label>
             </div>
 
+            <!-- Ponte SSH (jump host): ci si collega passando da un altro server salvato -->
+            <div id="field-jump">
+              <label><span id="jump-label">Ponte SSH (jump host)</span>
+                <select name="jumpVia"></select>
+                <small class="hint" id="jump-hint">Collegati passando da un altro server salvato, con le sue credenziali.</small>
+              </label>
+            </div>
+
             <div class="form-actions">
               <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Salva</button>
               <button type="button" id="btn-connect" class="btn btn-success"><i class="fa-solid fa-plug"></i> Connetti</button>

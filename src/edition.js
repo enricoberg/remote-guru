@@ -20,6 +20,11 @@
  */
 (function (root) {
   const FEATURES = {
+    // ---- Connessione ----------------------------------------------------------
+    // ponte SSH (jump host): il canale è ssh:connect, che serve sempre; se la
+    // funzione è disattivata il main rifiuta solo le connessioni con un ponte
+    'ssh.jump':      { lite: true, ipc: [] },
+
     // ---- Pannelli -----------------------------------------------------------
     'panel.images':  { lite: false, ipc: ['docker:listImages', 'docker:composeImages', 'docker:imageAction'] },
     'panel.screens': { lite: false, ipc: ['screen:list', 'screen:create', 'screen:kill', 'screen:detach'] },
