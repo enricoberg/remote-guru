@@ -375,6 +375,30 @@
     "de": "Speichern & schließen",
     "pt": "Salvar e fechar"
   },
+  "editor_md_source": {
+    "it": "Mostra il sorgente Markdown",
+    "en": "Show Markdown source",
+    "es": "Mostrar el código Markdown",
+    "fr": "Afficher la source Markdown",
+    "de": "Markdown-Quelltext anzeigen",
+    "pt": "Mostrar o código Markdown"
+  },
+  "editor_md_live": {
+    "it": "Mostra il Markdown formattato",
+    "en": "Show formatted Markdown",
+    "es": "Mostrar el Markdown con formato",
+    "fr": "Afficher le Markdown mis en forme",
+    "de": "Formatiertes Markdown anzeigen",
+    "pt": "Mostrar o Markdown formatado"
+  },
+  "editor_md_open_link": {
+    "it": "{key}+clic per aprire",
+    "en": "{key}+click to open",
+    "es": "{key}+clic para abrir",
+    "fr": "{key}+clic pour ouvrir",
+    "de": "{key}+Klick zum Öffnen",
+    "pt": "{key}+clique para abrir"
+  },
   "editor_cancel": {
     "it": "Esci senza salvare",
     "en": "Close without saving",

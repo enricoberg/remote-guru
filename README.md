@@ -136,6 +136,13 @@ How the update is installed depends on the platform (`src/updater.js`):
   directory, rename, copy, cut, paste, delete, compress (`.tar.gz` / `.zip`),
   extract (for archives), download locally, compute size (for directories) and
   **Properties** (type, owner, permissions, dates, link target).
+- **Markdown live preview** in the embedded editor: `.md` files open already
+  formatted (headings, lists, checkboxes, tables, code blocks, links) and stay
+  editable; the Markdown syntax shows up only around the cursor. `Cmd`/`Ctrl`+click
+  opens a link, clicking a table cell edits it, a button on fenced code blocks
+  copies their content to the clipboard, and the `</>` button
+  (`Cmd`/`Ctrl`+`E`) switches to the plain source and back; the choice is
+  remembered. Images are shown as a placeholder with their alt text.
 - **Multiple selection** in the list: click to select, `cmd`/`ctrl`+click to add or
   remove an entry, `shift`+click for a range. With an active selection a bar
   appears with bulk actions (download, copy, cut, compress, delete); the same
@@ -234,6 +241,8 @@ plain text, so `servers.json` is excluded from version control (`.gitignore`).
   sensitive-path rules.
 - `src/transfers.js` — file transfer queue (downloads, uploads and server →
   server copies), with progress, pause/resume and state persisted to disk.
+- `src/md-live.js` — Markdown live preview for the embedded editor: a small parser
+  plus CodeMirror markers (the text of the file is never altered).
 - `src/updater.js` — app updates from GitHub Releases (check, download,
   install; see *Releases and updates*).
 - `src/index.html` / `src/styles.css` / `src/renderer.js` — the interface (config,

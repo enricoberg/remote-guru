@@ -1874,6 +1874,94 @@ body {
 .editor-overlay .CodeMirror-dialog { background: var(--glass-thick); border-color: var(--glass-edge-soft); }
 .editor-overlay .CodeMirror-dialog input { border-radius: var(--r-xs); }
 
+/* ---------- Editor: anteprima live del Markdown (src/md-live.js) ----------
+   `.mdl` sta sul wrapper di CodeMirror solo quando l'anteprima è attiva.
+   Le classi di riga (.mdl-h1, .mdl-li…) sono sul contenitore della riga;
+   lo sfondo dei blocchi di codice è su un livello a parte, sotto la selezione. */
+.editor-overlay .CodeMirror.mdl { --mdl-x: 26px; font-family: var(--font-ui); font-size: 14px; line-height: 1.6; }
+.CodeMirror.mdl .CodeMirror-lines { padding: 10px 0 24px; }
+.CodeMirror.mdl pre.CodeMirror-line,
+.CodeMirror.mdl pre.CodeMirror-line-like { padding: 0 var(--mdl-x); }
+
+/* i colori del sorgente non servono sul testo renderizzato (nel codice sì).
+   :where() tiene bassa la specificità: le classi .mdl-* qui sotto devono vincere,
+   perché stanno sullo stesso <span> dei colori del sorgente */
+.CodeMirror.mdl span:where(.cm-variable-2, .cm-variable-3, .cm-keyword, .cm-comment, .cm-quote, .cm-string, .cm-hr, .cm-tag, .cm-bracket):not(:where(.mdl-code *)) {
+  color: inherit; font-style: inherit;
+}
+.CodeMirror.mdl span.cm-link:not(:where(.mdl-a, .mdl-a *, .mdl-code *)) { color: inherit; text-decoration: none; }
+/* sintassi visibile accanto al cursore */
+.CodeMirror.mdl span.mdl-syntax { color: var(--muted); font-weight: 400; font-style: normal; text-decoration: none; }
+
+.CodeMirror.mdl .mdl-b { font-weight: 700; }
+.CodeMirror.mdl .mdl-i { font-style: italic; }
+.CodeMirror.mdl .mdl-s { text-decoration: line-through; color: var(--muted); }
+.CodeMirror.mdl .mdl-a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.CodeMirror.mdl .mdl-ic {
+  font-family: var(--font-mono); font-size: .88em; padding: .1em 0; border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+}
+
+.mdl .mdl-h pre.CodeMirror-line { font-weight: 700; line-height: 1.35; padding-top: .45em; padding-bottom: .2em; }
+.mdl .mdl-h1 pre.CodeMirror-line { font-size: 1.75em; }
+.mdl .mdl-h2 pre.CodeMirror-line { font-size: 1.45em; }
+.mdl .mdl-h3 pre.CodeMirror-line { font-size: 1.22em; }
+.mdl .mdl-h4 pre.CodeMirror-line { font-size: 1.08em; }
+.mdl .mdl-h5 pre.CodeMirror-line, .mdl .mdl-h6 pre.CodeMirror-line { font-size: 1em; }
+.mdl .mdl-setext pre.CodeMirror-line { font-size: .7em; line-height: 1; color: var(--muted); }
+.mdl .mdl-setext .cm-header { color: inherit; }
+
+.mdl .mdl-hr { display: inline-block; width: 100%; vertical-align: middle; border-top: 1px solid var(--muted); opacity: .5; }
+
+/* elenchi: rientro sporgente, così le righe a capo si allineano al testo */
+.mdl .mdl-d1 { --mdl-d: 1; } .mdl .mdl-d2 { --mdl-d: 2; } .mdl .mdl-d3 { --mdl-d: 3; }
+.mdl .mdl-d4 { --mdl-d: 4; } .mdl .mdl-d5 { --mdl-d: 5; } .mdl .mdl-d6 { --mdl-d: 6; }
+.mdl .mdl-d7 { --mdl-d: 7; } .mdl .mdl-d8 { --mdl-d: 8; } .mdl .mdl-d9 { --mdl-d: 9; }
+.mdl .mdl-li pre.CodeMirror-line, .mdl .mdl-lc pre.CodeMirror-line { padding-left: calc(var(--mdl-x) + var(--mdl-d) * 1.7em); }
+.mdl .mdl-li pre.CodeMirror-line { text-indent: -1.7em; }
+.mdl .mdl-marker { display: inline-block; min-width: 1.7em; padding-right: .35em; box-sizing: border-box; text-indent: 0; color: var(--accent); }
+.mdl .mdl-task input { margin: 0; vertical-align: -2px; width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+.mdl .mdl-done pre.CodeMirror-line { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+
+.mdl .mdl-quote pre.CodeMirror-line { --q: 1; margin-left: var(--mdl-x); padding-left: calc(var(--q) * 14px); color: var(--muted); }
+.mdl .mdl-quote pre.CodeMirror-line {
+  background: repeating-linear-gradient(to right, var(--accent-edge, var(--accent)) 0 3px, transparent 3px 14px) no-repeat 0 0 / calc(var(--q) * 14px - 3px) 100%;
+}
+.mdl .mdl-q2 pre.CodeMirror-line { --q: 2; }
+.mdl .mdl-q3 pre.CodeMirror-line { --q: 3; }
+.mdl .mdl-q4 pre.CodeMirror-line { --q: 4; }
+
+/* codice (blocchi, front matter) e sorgente delle tabelle in modifica */
+.mdl .mdl-code pre.CodeMirror-line, .mdl .mdl-src pre.CodeMirror-line { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; }
+.mdl .mdl-code pre.CodeMirror-line { padding-left: calc(var(--mdl-x) + 12px); padding-right: calc(var(--mdl-x) + 12px); }
+.CodeMirror.mdl .mdl-plain .cm-comment { color: inherit; font-style: normal; }
+.mdl .mdl-code-bg { left: var(--mdl-x); right: var(--mdl-x); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.mdl .mdl-code-first { border-radius: 6px 6px 0 0; }
+.mdl .mdl-code-last { border-radius: 0 0 6px 6px; }
+.mdl .mdl-code-first.mdl-code-last { border-radius: 6px; }
+/* pulsante "copia": sopra le righe (z-index 2 in CodeMirror), senza occupare spazio */
+.mdl .mdl-copy-line { z-index: 3; }
+.mdl .mdl-copy { position: relative; height: 0; }
+.mdl .mdl-copy button {
+  position: absolute; top: 3px; right: calc(var(--mdl-x) + 5px);
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  padding: 3px 6px; border-radius: var(--r-xs); font-size: 12px; line-height: 1;
+  transition: color .15s, background-color .15s;
+}
+.mdl .mdl-copy button:hover { color: var(--accent); background: var(--glass-hover); }
+.mdl .mdl-copy .fa-check { color: var(--green); }
+.mdl .mdl-lang { color: var(--muted); font-size: 11px; }
+
+.mdl .mdl-table { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: top; margin: 4px 0; cursor: text; white-space: normal; }
+.mdl .mdl-table table { border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.mdl .mdl-table th, .mdl .mdl-table td { border: 1px solid var(--border); padding: 4px 10px; text-align: left; vertical-align: top; min-width: 24px; }
+.mdl .mdl-table th { background: color-mix(in srgb, var(--text) 7%, transparent); font-weight: 700; }
+
+.mdl .mdl-img {
+  display: inline-block; padding: 0 8px; border-radius: 4px; text-indent: 0; font-size: .9em;
+  color: var(--muted); border: 1px dashed var(--border);
+}
+
 /* ---------- Importa da config SSH ---------- */
 .rg-modal.sshimp { width: min(680px, 92vw); font-family: var(--font-ui); }
 .sshimp-file {

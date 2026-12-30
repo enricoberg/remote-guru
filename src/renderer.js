@@ -749,6 +749,17 @@ function getDblClickAction() {
   return v === 'edit' ? 'edit' : 'view';
 }
 
+// ---------- File Markdown nell'editor: anteprima live o sorgente (localStorage) ----------
+const MD_VIEW_KEY = 'mdEditorView';
+function getMdLive() {
+  let v = null;
+  try { v = localStorage.getItem(MD_VIEW_KEY); } catch (_) {}
+  return v !== 'source';
+}
+function setMdLive(on) {
+  try { localStorage.setItem(MD_VIEW_KEY, on ? 'live' : 'source'); } catch (_) {}
+}
+
 // ---------- Tema (persistito in localStorage) ----------
 const DEFAULT_THEME = 'mocha';
 function getSavedTheme() {
@@ -5793,11 +5804,13 @@ async function openEmbeddedEditor(tab, entry, fullPath) {
   let cm = null;
   let cmResizeObs = null;
   let finder = null;
+  let mdLive = null; // anteprima live, solo per i file Markdown
   const getValue = () => (cm ? cm.getValue() : ta.value);
   const isDirty = () => getValue() !== original;
 
   const close = () => {
     if (finder) finder.destroy();
+    if (mdLive) mdLive.destroy();
     if (cmResizeObs) cmResizeObs.disconnect();
     overlay.remove();
     tab.term.focus();
@@ -5852,6 +5865,12 @@ async function openEmbeddedEditor(tab, entry, fullPath) {
     const openReplace = () => finder.open(true);
     const findNext = () => finder.step(1);
     const findPrev = () => finder.step(-1);
+    const isMarkdown = mode === 'markdown';
+    const toggleMdLive = () => {
+      setMdLive(!mdLive.isEnabled());
+      applyMdLive();
+      cm.focus();
+    };
     cm = window.CodeMirror.fromTextArea(ta, {
       mode: mode || null,
       theme: 'remote-guru',
@@ -5885,6 +5904,7 @@ async function openEmbeddedEditor(tab, entry, fullPath) {
         }),
         F3: findNext,
         'Shift-F3': findPrev,
+        ...(isMarkdown ? { [IS_MAC ? 'Cmd-E' : 'Ctrl-E']: toggleMdLive } : {}),
         // Esc chiude prima la barra di ricerca, poi l'editor
         Esc: () => { if (finder && finder.isOpen()) finder.close(); else confirmClose(); },
         Tab: (editor) => {
@@ -5894,6 +5914,38 @@ async function openEmbeddedEditor(tab, entry, fullPath) {
       },
     });
     finder = createEditorFinder(cm, body, { save });
+
+    // Markdown: si apre già renderizzato (vedi src/md-live.js); il pulsante
+    // passa al sorgente e viceversa, e la scelta vale anche per i prossimi file
+    const viewBtn = el('button');
+    const applyMdLive = () => {
+      const live = getMdLive();
+      mdLive.setEnabled(live);
+      viewBtn.innerHTML = `<i class="fa-solid ${live ? 'fa-code' : 'fa-eye'}"></i>`;
+      viewBtn.title = `${i18n.t(live ? 'editor_md_source' : 'editor_md_live')} (${IS_MAC ? '⌘E' : 'Ctrl+E'})`;
+    };
+    if (isMarkdown) {
+      mdLive = window.attachMarkdownLive(cm, {
+        isMac: IS_MAC,
+        // solo indirizzi web e email: il file può arrivare da chiunque
+        openUrl: (url) => { if (/^(https?:\/\/|mailto:)/i.test(url)) window.api.openExternal(url); },
+        linkTitle: (url) => (/^(https?:\/\/|mailto:)/i.test(url)
+          ? `${url}\n${i18n.t('editor_md_open_link', { key: IS_MAC ? '⌘' : 'Ctrl' })}` : url),
+        copyTitle: i18n.t('copy'),
+        copyText: async (text) => {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (e) {
+            toast(i18n.t('generic_error', { error: e.message }), true);
+            return false;
+          }
+        },
+      });
+      viewBtn.addEventListener('click', toggleMdLive);
+      actions.insertBefore(viewBtn, saveBtn);
+      applyMdLive();
+    }
     // l'overlay è ridimensionabile: mantieni l'editor allineato all'altezza corrente
     cmResizeObs = new ResizeObserver(() => cm.refresh());
     cmResizeObs.observe(overlay);
