@@ -1092,7 +1092,7 @@ async function openConnection(server) {
     fontSize: TERM_FONT_DEFAULT, // zoom del carattere, per singola sessione
     termState: 'host', // 'host' | 'logs' | 'shell': stato del terminale per i comandi docker
     // ripristino dopo una caduta di rete (vedi reconnectLoop)
-    closing: false, rcRunning: false, rcAuto: false, rcError: null, rcWake: null,
+    closing: false, rcRunning: false, rcAuto: false, rcError: null, rcWake: null, rcPhase: null,
   };
   tabs.set(id, tab);
 
@@ -2011,6 +2011,8 @@ async function closeTab(id) {
   tab.paneEl.remove();
   tab.tabEl.remove();
   tabs.delete(id);
+  // se era in ripristino non deve più contare nella fascia di rete
+  updateNetBanner();
   invalidateListing(id);
   splitIds = splitIds.filter((s) => s !== id);
   splitWeights.delete(id);
@@ -8095,6 +8097,7 @@ function reconnectOverlay(tab) {
 
 /** Testo del velo per la fase corrente del ripristino. */
 function setReconnectState(tab, st) {
+  tab.rcPhase = st.phase;
   reconnectOverlay(tab);
   const busy = st.phase === 'trying';
   tab.rcRetryEl.disabled = busy;
@@ -8137,8 +8140,9 @@ function updateNetBanner() {
   const banner = $('#net-banner');
   if (!banner) return;
   // conta solo le schede in ripristino: una sessione chiusa con `exit` è morta
-  // ma non c'è nulla da riportare su, e nella fascia sarebbe fuorviante
-  const lost = [...tabs.values()].filter((t) => t.dead && t.rcAuto).length;
+  // ma non c'è nulla da riportare su, e nella fascia sarebbe fuorviante. Lo
+  // stesso vale dopo l'ultimo tentativo: resta il velo con "Riprova adesso"
+  const lost = [...tabs.values()].filter((t) => t.dead && t.rcAuto && t.rcPhase !== 'giveup').length;
   const state = !navigator.onLine ? 'offline' : (lost ? 'restoring' : null);
 
   const wasShown = !banner.classList.contains('hidden');
